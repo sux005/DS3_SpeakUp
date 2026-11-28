@@ -58,6 +58,17 @@ In live mode, the page makes read-only `/session`, `/projects`, `/account/limits
 
 The development API contract supports `/recordings/{recordingId}/review` with Bedrock categories and anchored moments when coaching is enabled. The frontend reads the transcript, analysis, and feedback artifacts if that route returns 404; the feedback artifact also includes the structured coaching fields. This response has not been verified through an authenticated browser flow against the deployed stack. A local guest session uses a process-local signing secret unless `SPEAKUP_DEV_GUEST_SECRET` is set, so restarting or reloading the development server may start a new guest session.
 
+## Hosting on Vercel
+
+The site deploys with the Vercel CLI from this folder (`frontend/web`), so the Vercel project's Root Directory stays `.`. Setting it to `frontend/web` as well would point Vercel at `frontend/web/frontend/web`. `.vercelignore` is an allowlist: the CLI uploads only `app`, `components`, `lib`, `data`, `public` (without `public/demo`), the package files, `next.config.ts` and `tsconfig.json`. `vercel link` writes a token to `.env.local`, and the allowlist keeps it, test output and demo audio off Vercel.
+
+```bash
+npx vercel link            # once; choose the team scope and project
+npx vercel deploy --prod   # build on Vercel and publish to the production domain
+```
+
+With no environment variables set in the Vercel project, the build is a sample-data demo: every page shows a **SAMPLE-DATA DEMO** banner, and nothing reaches AWS. The demo clip is not uploaded, so the seeded review has no playback. To connect AWS, set the account variables from [Accounts](#accounts-cognito-sign-in) in the project's Production environment and redeploy. Never set `SPEAKUP_DEV_GUEST_MODE` there. The backend accepts one origin (`CorsAllowedOrigin`), so only the stable production domain works; preview URLs change with every deploy.
+
 ## Tests
 
 ```bash

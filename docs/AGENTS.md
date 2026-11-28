@@ -144,7 +144,10 @@ PyTorch or native model wheels.
 For the local frontend demo, use Node.js 20.9 or newer and run `npm ci` in
 `frontend/web/`. The frontend uses Next.js, Vitest, React Testing Library, and
 Playwright. It supports sample data and a development API bridge; the bridge
-requires guest mode and is disabled in production. Transcript review uses
+requires guest mode and is disabled in production. Builds without
+`NEXT_PUBLIC_SPEAKUP_API_URL` show a site-wide sample-data banner. Vercel CLI
+deploys run from `frontend/web/` (project Root Directory `.`) and upload only
+the `frontend/web/.vercelignore` allowlist. Transcript review uses
 timed words with filler highlighting, filters, and click-to-seek playback.
 Recording, the single start/resume countdown, Pause / Resume, preview, retake
 confirmation, and provisional live transcript and pace run in the browser. Pause
