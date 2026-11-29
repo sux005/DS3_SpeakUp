@@ -42,6 +42,11 @@ describe("ProgressCharts", () => {
     expect(document.body.textContent).not.toMatch(/Score \d of 4/);
   });
 
+  it("labels the first-to-last-word span as speech, not as the recording length", () => {
+    render(<ProgressCharts takes={[take("take1", 140)]} />);
+    expect(screen.getByText(/· 01:00 of speech$/)).toBeTruthy();
+  });
+
   it("says the only measured attempt wasn't scored in the short note", () => {
     render(<ProgressCharts takes={[unscored("take1", 128)]} single="note" />);
     expect(screen.getByText(/only measured attempt so far, and it wasn’t scored/)).toBeTruthy();

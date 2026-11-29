@@ -92,7 +92,7 @@ function ProjectContent() {
           <h2 className="px-5 pt-5 font-display text-2xl font-bold text-ink md:px-7 md:pt-6">{example ? "Compare the speeches" : "Your attempts"}</h2>
           <div className={`label hidden gap-6 px-5 pt-4 pb-2 md:grid md:px-7 ${columns}`}>
             <span>{example ? "Speech" : "Attempt"}</span>
-            <span>Date / duration</span>
+            <span>Date / speech</span>
             <span>Pace / fillers / pauses</span>
           </div>
           <ul className="pt-2 md:pt-0">
@@ -104,7 +104,8 @@ function ProjectContent() {
                 <span className="text-lg font-bold text-ink">{takeName(take)}</span>
                 <span className="text-[15px] text-muted">
                   {formatDate(take.created_at)}
-                  {take.summary_metrics && ` · ${formatClock(take.summary_metrics.duration_seconds)}`}
+                  {/* duration_seconds runs from the first word to the last, not the whole recording. */}
+                  {take.summary_metrics && ` · ${formatClock(take.summary_metrics.duration_seconds)} of speech`}
                 </span>
                 <span className={`font-mono text-base ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
                   <TakeResult take={take} />
