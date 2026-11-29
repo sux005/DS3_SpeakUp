@@ -1000,6 +1000,60 @@ def test_feedback_uses_persisted_metrics_over_workflow_event(monkeypatch):
     assert prompt["metrics"] == store.recording.summary_metrics
 
 
+def test_feedback_prompt_names_the_band_each_measurement_falls_in(monkeypatch):
+    # A speaking-rate score of 3 has a slow band and a fast band. Saved coaching
+    # quoted 120-135 WPM for 167.23 WPM, so the prompt now says which band applies.
+    module = load_processor(monkeypatch)
+    store = FakeStore(status=RecordingStatus.ANALYZED)
+    store.recording.summary_metrics = {
+        "rubric_version": "2026-10-31", "rubric_status": "scored",
+        "words_per_minute": 167.23, "fillers_per_100_words": 11.68,
+        "pauses_per_speaking_minute": 10.84, "pauses_inside_sentences": 19,
+        "rubric_scores": {"speaking_rate": 3, "filler_words": 0, "pauses_inside_sentences": 3},
+    }
+    module.payloads = lambda: store
+    calls = []
+    module.BEDROCK = SimpleNamespace(
+        converse=lambda **kwargs: (calls.append(kwargs) or coaching_response())
+    )
+
+    module.handler(event("feedback"), None)
+
+    prompt = json.loads(calls[0]["messages"][0]["content"][0]["text"])
+    measured = prompt["measured"]
+    assert measured["speaking_rate"] == {
+        "value": 167.23, "unit": "words per minute", "score": 3,
+        "band": {"min_value": 155.0, "min_inclusive": False, "max_value": 170.0, "max_inclusive": True},
+        "relation_to_target": "above",
+    }
+    assert measured["filler_words"]["band"] == {"min_value": 8.0, "min_inclusive": True, "max_value": None, "max_inclusive": None}
+    assert measured["filler_words"]["relation_to_target"] == "above"
+    assert measured["pauses_inside_sentences"]["value"] == 10.84
+    assert measured["pauses_inside_sentences"]["unit"] == "pauses per speaking minute"
+    system = calls[0]["system"][0]["text"]
+    assert "quote only the band given in measured" in system
+    assert "relation_to_target" in system
+
+
+def test_feedback_prompt_leaves_out_unscored_measurements(monkeypatch):
+    module = load_processor(monkeypatch)
+    store = FakeStore(status=RecordingStatus.ANALYZED)
+    store.recording.summary_metrics = {
+        "rubric_version": "2026-10-31", "rubric_status": "insufficient_speech",
+        "words_per_minute": 150.0,
+        "rubric_scores": {"speaking_rate": None, "filler_words": None, "pauses_inside_sentences": None},
+    }
+    module.payloads = lambda: store
+    calls = []
+    module.BEDROCK = SimpleNamespace(
+        converse=lambda **kwargs: (calls.append(kwargs) or coaching_response())
+    )
+
+    module.handler(event("feedback"), None)
+
+    assert json.loads(calls[0]["messages"][0]["content"][0]["text"])["measured"] == {}
+
+
 def test_feedback_rejects_metrics_from_another_rubric(monkeypatch):
     module = load_processor(monkeypatch)
     store = FakeStore(status=RecordingStatus.ANALYZED)
