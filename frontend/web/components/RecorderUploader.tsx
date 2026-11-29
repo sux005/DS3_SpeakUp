@@ -5,6 +5,7 @@ import { buttonClass } from "@/components/Button";
 import { useAuth } from "@/lib/auth";
 import { liveFeedback } from "@/lib/live-feedback";
 import { startLiveTranscription, type LiveTranscriptionController } from "@/lib/live-transcription";
+import { UNSAVED_RECORDING_WARNING } from "@/lib/unsaved-recording";
 
 export type RecorderStatus = "idle" | "countdown" | "recording" | "paused" | "ready";
 
@@ -129,7 +130,10 @@ export function RecorderUploader({
   const [preparing, setPreparing] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [resuming, setResuming] = useState(false);
-  const [confirmRecordAgain, setConfirmRecordAgain] = useState(false);
+  // Which "this deletes your take" question is open, if any.
+  const [confirming, setConfirming] = useState<"record-again" | "discard" | null>(null);
+  // The take the page has accepted. Once saved, leaving no longer needs a warning.
+  const [savedTake, setSavedTake] = useState<Blob | null>(null);
   const [doNotShowAgain, setDoNotShowAgain] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [paceHistory, setPaceHistory] = useState<PaceSample[]>([]);
@@ -175,10 +179,10 @@ export function RecorderUploader({
 
   useEffect(() => {
     const dialog = confirmationDialogRef.current;
-    if (!confirmRecordAgain || !dialog) return;
+    if (!confirming || !dialog) return;
     dialog.showModal();
     return () => { if (dialog.open) dialog.close(); };
-  }, [confirmRecordAgain]);
+  }, [confirming]);
 
   useEffect(() => {
     if (!recording || paused) return;
@@ -669,7 +673,7 @@ export function RecorderUploader({
       }
     } catch { /* Recording still works when browser storage is unavailable. */ }
     setDoNotShowAgain(false);
-    setConfirmRecordAgain(true);
+    setConfirming("record-again");
   }
 
   function confirmNewRecording() {
@@ -677,8 +681,20 @@ export function RecorderUploader({
       try { window.localStorage.setItem(SKIP_RECORD_AGAIN_CONFIRMATION, "true"); }
       catch { /* Keep the current choice for this attempt. */ }
     }
-    setConfirmRecordAgain(false);
+    setConfirming(null);
     void startRecording();
+  }
+
+  // A recorded take exists only in this tab, so discarding it asks first.
+  // A chosen file is still on the person's device, so it goes straight away.
+  function requestDiscard() {
+    if (selected instanceof File) clearSelection();
+    else setConfirming("discard");
+  }
+
+  function confirmDiscard() {
+    setConfirming(null);
+    clearSelection();
   }
 
   function clearSelection() {
@@ -700,6 +716,7 @@ export function RecorderUploader({
     setSubmitting(true);
     try {
       await onSubmit(selected, filename);
+      setSavedTake(selected);
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
     } finally {
@@ -707,9 +724,39 @@ export function RecorderUploader({
     }
   }
 
+  const recordedAudio = selected !== null && !(selected instanceof File);
+  // Recording now, or holding a recorded take the page hasn't accepted yet.
+  const unsavedTake = recording || countdown !== null || (recordedAudio && selected !== savedTake);
+
+  // Leaving would drop the take: closing or reloading the tab, or following a link.
+  // (The browser's Back button can't be intercepted by an App Router page.)
+  useEffect(() => {
+    if (!unsavedTake) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const followLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
+      const next = new URL(link.href, window.location.href);
+      if (next.origin === window.location.origin && next.pathname === window.location.pathname && next.search === window.location.search) return;
+      if (window.confirm(UNSAVED_RECORDING_WARNING)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    // Capture runs before Next's Link handler, so a declined prompt stops client navigation too.
+    document.addEventListener("click", followLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", followLink, true);
+    };
+  }, [unsavedTake]);
+
   const maxMegabytes = Math.round(maxAudioBytes / 1024 / 1024);
   const hint = "text-sm text-muted on-dark:text-cream/80";
-  const recordedAudio = selected !== null && !(selected instanceof File);
   const feedback = liveFeedback(joinTranscript(finalTranscript, interimTranscript), elapsed);
   const paceText = feedback.pace === null ? recording ? "Collecting speech…" : "Not enough speech to estimate pace" : feedback.pace < 135 ? "Below target pace" : feedback.pace > 155 ? "Above target pace" : "Within target pace";
   const pacePosition = feedback.pace === null ? 0 : Math.max(0, Math.min(100, ((feedback.pace - 80) / 120) * 100));
@@ -747,17 +794,23 @@ export function RecorderUploader({
         <p className={hint}>While you record, Amazon Transcribe receives microphone audio for live text and pace.</p>
       )}
 
-      {confirmRecordAgain && (
-        <dialog ref={confirmationDialogRef} onClose={() => setConfirmRecordAgain(false)} onCancel={() => setConfirmRecordAgain(false)} aria-labelledby="record-again-title" aria-describedby="record-again-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
-          <h3 id="record-again-title" className="font-display text-2xl font-bold">Record again?</h3>
-          <p id="record-again-description" className="mt-2 text-sm text-muted">Your current recording will be replaced when the new recording starts and cannot be recovered.</p>
-          <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
-            <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-teal" />
-            Don’t show again
-          </label>
+      {confirming && (
+        <dialog ref={confirmationDialogRef} onClose={() => setConfirming(null)} onCancel={() => setConfirming(null)} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
+          <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : "Record again?"}</h3>
+          <p id="confirm-take-description" className="mt-2 text-sm text-muted">
+            {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered." : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
+          </p>
+          {confirming === "record-again" && (
+            <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
+              <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-teal" />
+              Don’t show again
+            </label>
+          )}
           <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button type="button" className={buttonClass("secondary")} onClick={() => setConfirmRecordAgain(false)}>Keep this take</button>
-            <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>
+            <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(null)}>Keep this take</button>
+            {confirming === "discard"
+              ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
+              : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
           </div>
         </dialog>
       )}
@@ -832,7 +885,7 @@ export function RecorderUploader({
           <button type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
             {submitting ? "Saving…" : submitLabel}
           </button>
-          <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={clearSelection}>
+          <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={requestDiscard}>
             Discard
           </button>
         </div>

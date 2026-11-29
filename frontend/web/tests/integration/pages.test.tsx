@@ -33,8 +33,11 @@ vi.mock("@/components/PageHeading", () => ({
 vi.mock("@/components/RecorderUploader", () => ({
   RecorderUploader: (() => {
     const audio = new Blob(["audio"], { type: "audio/wav" });
-    function RecorderUploaderMock({ onSubmit, submitLabel = "Analyze demo recording" }: { onSubmit: (blob: Blob, name: string) => void | Promise<void>; submitLabel?: string }) {
-      return <button type="button" onClick={() => { void Promise.resolve(onSubmit(audio, "test.wav")).catch(() => undefined); }}>{submitLabel}</button>;
+    function RecorderUploaderMock({ onSubmit, onStatusChange, submitLabel = "Analyze demo recording" }: { onSubmit: (blob: Blob, name: string) => void | Promise<void>; onStatusChange?: (status: string) => void; submitLabel?: string }) {
+      return <>
+        <button type="button" onClick={() => { void Promise.resolve(onSubmit(audio, "test.wav")).catch(() => undefined); }}>{submitLabel}</button>
+        <button type="button" onClick={() => onStatusChange?.("ready")}>Mock: take recorded</button>
+      </>;
     }
     return RecorderUploaderMock;
   })(),
@@ -158,6 +161,30 @@ describe("home and project routes", () => {
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/created-recording/analyzing"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Start with your audio")).toBeNull();
+  });
+
+  it("asks before Cancel drops a recorded take, and keeps the form when declined", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mock: take recorded" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    expect(screen.getByText("Start with your audio")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("closes the empty form without asking", () => {
+    const confirm = vi.spyOn(window, "confirm");
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    confirm.mockRestore();
   });
 
   it("centers the new presentation form when it opens", () => {
