@@ -28,10 +28,25 @@ describe("RecorderUploader", () => {
 
     choose(file);
 
-    expect(await screen.findByText("READY · pitch.wav")).toBeTruthy();
+    expect(await screen.findByText("SELECTED · pitch.wav")).toBeTruthy();
     expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview");
     fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
     expect(onSubmit).toHaveBeenCalledWith(file, "pitch.wav");
+  });
+
+  it("shows a chosen file's length only once the browser has read it", async () => {
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    choose(new File(["audio"], "talk.mp3", { type: "audio/mpeg" }));
+    expect(await screen.findByText("SELECTED · talk.mp3")).toBeTruthy();
+
+    const preview = screen.getByLabelText("Preview selected audio");
+    Object.defineProperty(preview, "duration", { configurable: true, value: Number.POSITIVE_INFINITY });
+    fireEvent.loadedMetadata(preview);
+    expect(screen.getByText("SELECTED · talk.mp3")).toBeTruthy();
+
+    Object.defineProperty(preview, "duration", { configurable: true, value: 92.4 });
+    fireEvent.loadedMetadata(preview);
+    expect(screen.getByText("SELECTED · talk.mp3 · 01:32")).toBeTruthy();
   });
 
   it("shows the upload limit and keeps the meter flat until recording", () => {
@@ -49,7 +64,7 @@ describe("RecorderUploader", () => {
     expect(onStatusChange).toHaveBeenLastCalledWith("idle");
 
     choose(new File([new Uint8Array([1])], "pitch.wav", { type: "audio/wav" }));
-    await screen.findByText("READY · pitch.wav");
+    await screen.findByText("SELECTED · pitch.wav");
     expect(onStatusChange).toHaveBeenLastCalledWith("ready");
 
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
@@ -79,7 +94,7 @@ describe("RecorderUploader", () => {
   it("clears a selected file, preview, and filename when discarded", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
     choose(new File(["audio"], "discard.webm", { type: "audio/webm" }));
-    await screen.findByText("READY · discard.webm");
+    await screen.findByText("SELECTED · discard.webm");
 
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 

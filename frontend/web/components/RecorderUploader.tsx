@@ -55,6 +55,19 @@ const METER_BARS = 48;
 const METER_INTERVAL_MS = 80;
 const SKIP_RECORD_AGAIN_CONFIRMATION = "speakup-skip-record-again-confirmation";
 const silence = () => Array<number>(METER_BARS).fill(0);
+
+// Live-text notices shown while recording. Several say the recording continues,
+// which stops being true at Stop, so afterStopNotice() rewrites them then.
+const NOTICE_CONNECTING = "Connecting to live transcription…";
+const NOTICE_UNSUPPORTED = "Live transcription is not supported in this browser. Recording still works.";
+const NOTICE_UNAVAILABLE = "Live transcription is unavailable. Your audio is still recording.";
+const NOTICE_STOPPED = "Live transcription stopped. Your audio is still recording and can be analyzed after you submit it.";
+function afterStopNotice(notice: string | null) {
+  if (notice === NOTICE_CONNECTING) return null;
+  if (notice === NOTICE_UNSUPPORTED || notice === NOTICE_UNAVAILABLE) return "Live text wasn’t available for this take. Your full recording is ready to analyze.";
+  if (notice === NOTICE_STOPPED) return "Live text stopped partway, so it may be incomplete. Your full recording is ready to analyze.";
+  return notice;
+}
 const joinTranscript = (left: string, right: string) => [left.trim(), right.trim()].filter(Boolean).join(" ");
 
 // Pace colours follow the theme on ordinary cards and keep the night palette on
@@ -131,6 +144,9 @@ export function RecorderUploader({
   const awsStreamingEnabled = live && process.env.NEXT_PUBLIC_SPEAKUP_AWS_STREAMING === "1";
   const [selected, setSelected] = useState<File | Blob | null>(null);
   const [filename, setFilename] = useState("");
+  // A chosen file's length, once the preview has read it; never estimated.
+  const [fileSeconds, setFileSeconds] = useState<number | null>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const [recording, setRecording] = useState(false);
   const [paused, setPaused] = useState(false);
   const [preparing, setPreparing] = useState(false);
@@ -305,7 +321,7 @@ export function RecorderUploader({
         setTranscriptNotice("Live transcription is unavailable. You can still submit this recording for analysis.");
       }
     };
-    setTranscriptNotice("Connecting to live transcription…");
+    setTranscriptNotice(NOTICE_CONNECTING);
     try {
       const accessToken = await getAccessToken();
       if (!stillCurrent()) return;
@@ -346,14 +362,14 @@ export function RecorderUploader({
     const browser = window as SpeechRecognitionBrowser;
     const SpeechRecognitionClass = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
     if (!SpeechRecognitionClass) {
-      setTranscriptNotice("Live transcription is not supported in this browser. Recording still works.");
+      setTranscriptNotice(NOTICE_UNSUPPORTED);
       return;
     }
     let recognition: SpeechRecognitionSession;
     try {
       recognition = new SpeechRecognitionClass();
     } catch {
-      setTranscriptNotice("Live transcription is unavailable. Your audio is still recording.");
+      setTranscriptNotice(NOTICE_UNAVAILABLE);
       return;
     }
     recognitionRef.current = recognition;
@@ -381,7 +397,7 @@ export function RecorderUploader({
       if (recognitionRef.current !== recognition) return;
       if (!recordingActiveRef.current || event.error === "no-speech" || event.error === "aborted") return;
       transcriptionEnabledRef.current = false;
-      setTranscriptNotice("Live transcription stopped. Your audio is still recording and can be analyzed after you submit it.");
+      setTranscriptNotice(NOTICE_STOPPED);
     };
     recognition.onend = () => {
       if (recognitionRef.current !== recognition) return;
@@ -397,7 +413,7 @@ export function RecorderUploader({
           recognition.start();
         } catch {
           transcriptionEnabledRef.current = false;
-          setTranscriptNotice("Live transcription stopped. Your audio is still recording and can be analyzed after you submit it.");
+          setTranscriptNotice(NOTICE_STOPPED);
         }
       }, 300);
     };
@@ -405,7 +421,7 @@ export function RecorderUploader({
       recognition.start();
     } catch {
       transcriptionEnabledRef.current = false;
-      setTranscriptNotice("Live transcription is unavailable. Your audio is still recording.");
+      setTranscriptNotice(NOTICE_UNAVAILABLE);
     }
   }
 
@@ -417,6 +433,7 @@ export function RecorderUploader({
     setPreviewUrl(url);
     setSelected(audio);
     setFilename(name);
+    setFileSeconds(null);
     if (!keepTranscript) setElapsed(0);
   }
 
@@ -458,6 +475,7 @@ export function RecorderUploader({
       setCountdown(null);
       setResuming(false);
       stopTranscription(true);
+      setTranscriptNotice(afterStopNotice);
       const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
       stream.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -763,6 +781,13 @@ export function RecorderUploader({
     };
   }, [unsavedTake]);
 
+  // After Stop, or after choosing a file, bring the preview and submit button into view.
+  useEffect(() => {
+    if (!previewUrl) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    actionsRef.current?.scrollIntoView?.({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+  }, [previewUrl]);
+
   const maxMegabytes = Math.round(maxAudioBytes / 1024 / 1024);
   const hint = "text-sm text-muted on-dark:text-cream/80";
   const feedback = liveFeedback(joinTranscript(finalTranscript, interimTranscript), elapsed);
@@ -770,84 +795,17 @@ export function RecorderUploader({
   const pacePosition = feedback.pace === null ? 0 : Math.max(0, Math.min(100, ((feedback.pace - 80) / 120) * 100));
   const paceMarkerColor = paceColors[feedback.pace !== null && feedback.pace > 155 ? "above" : feedback.pace !== null && feedback.pace >= 135 ? "target" : "below"].marker;
 
-  return (
-    <section className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
-      {/* Each control sits with the limits that apply to it. */}
-      <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
-        <div className="flex flex-wrap items-start gap-2">
-          <button type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : recordedAudio ? requestRecordAgain : startRecording}>
-            {preparing ? "Opening microphone…" : recording ? "■ Stop recording" : countdown !== null ? "Cancel countdown" : recordedAudio ? "● Record again" : "● Record audio"}
-          </button>
-          {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? "▶ Resume recording" : "Ⅱ Pause recording"}</button>}
-        </div>
-        {allowUpload && <div className="flex flex-col items-start gap-2">
-          <label className={buttonClass("secondary")}>
-            ↑ Upload audio
-            <input
-              type="file"
-              accept=".wav,.mp3,.m4a,.webm,audio/*"
-              className="sr-only"
-              disabled={recording || preparing || countdown !== null || submitting || disabled}
-              onChange={(event) => {
-                chooseFile(event.target.files?.[0] ?? null);
-                event.target.value = "";
-              }}
-            />
-          </label>
-          <p className={hint}>WAV, MP3, M4A or WebM, up to {maxMegabytes} MB.</p>
-        </div>}
-      </div>
+  // Audio is ready to submit: a finished recording or a chosen file, with nothing in progress.
+  const readyLayout = selected !== null && !recording && countdown === null && !preparing;
+  const showLivePanels = Boolean(recording || finalTranscript || interimTranscript || transcriptNotice);
+  const statusText = recording
+    ? `${paused ? "PAUSED" : "RECORDING"} ${formatDuration(elapsed)} / ${formatDuration(maxAudioDurationSeconds)}`
+    : preparing ? "OPENING MICROPHONE"
+    : recordedAudio ? `RECORDED · ${formatDuration(elapsed)}`
+    : selected ? `SELECTED · ${filename}${fileSeconds !== null ? ` · ${formatDuration(fileSeconds)}` : ""}`
+    : live ? "READY TO ANALYZE · Saved audio uploads on submit" : "DEMO ONLY · Nothing is sent to AWS";
 
-      {awsStreamingEnabled && user && (
-        <p className={hint}>While you record, Amazon Transcribe receives microphone audio for live text and pace.</p>
-      )}
-
-      {confirming && (
-        <dialog ref={confirmationDialogRef} onClose={() => setConfirming(null)} onCancel={() => setConfirming(null)} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
-          <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : "Record again?"}</h3>
-          <p id="confirm-take-description" className="mt-2 text-sm text-muted">
-            {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered." : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
-          </p>
-          {confirming === "record-again" && (
-            <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-teal" />
-              Don’t show again
-            </label>
-          )}
-          <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(null)}>Keep this take</button>
-            {confirming === "discard"
-              ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
-              : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
-          </div>
-        </dialog>
-      )}
-
-      {countdown !== null && (
-        <div className="flex items-center gap-4 rounded-2xl border-2 border-peach bg-pale px-5 py-4 text-ink on-dark:bg-night-soft on-dark:text-cream" role="status" aria-live="assertive">
-          <span className="font-display text-6xl font-bold text-rust on-dark:text-peach" aria-hidden="true">{countdown}</span>
-          <span>Recording {resuming ? "resumes" : "starts"} in {countdown}…</span>
-        </div>
-      )}
-
-      {/* The meter is flat until a real microphone stream feeds it. */}
-      <div>
-        <div className="flex h-12 items-center gap-[3px]" aria-hidden="true" data-testid="microphone-level-meter">
-          {levels.map((level, index) => (
-            <span
-              key={index}
-              className={`min-h-1 flex-1 rounded-full ${metering ? "bg-teal on-dark:bg-mint" : "bg-line on-dark:bg-night-line"}`}
-              style={{ height: `${Math.round(level * 100)}%` }}
-            />
-          ))}
-        </div>
-      </div>
-
-      {countdown === null && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
-        {recording && !paused && <span aria-hidden="true" className="recording-dot size-2.5 shrink-0 rounded-full bg-[#ff6b5e]" />}
-        <span>{recording ? `${paused ? "PAUSED" : "RECORDING"} ${formatDuration(elapsed)} / ${formatDuration(maxAudioDurationSeconds)}` : preparing ? "OPENING MICROPHONE" : selected ? `READY · ${filename}` : live ? "READY TO ANALYZE · Saved audio uploads on submit" : "DEMO ONLY · Nothing is sent to AWS"}</span>
-      </p>}
-      {(recording || finalTranscript || interimTranscript || transcriptNotice) && (
+  const livePanels = (withNotice: boolean) => (
         <section className="flex min-w-0 flex-col gap-3" aria-label="Live transcript">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display text-xl font-bold text-ink on-dark:text-cream">Transcript</h3>
@@ -882,22 +840,145 @@ export function RecorderUploader({
             </div>
             <PaceTrend samples={paceHistory} />
           </div>
-          {transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
+          {withNotice && transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
           <p className="text-xs text-muted on-dark:text-cream/70">This pace estimate includes words still changing in your browser. Your scored review uses the submitted audio.</p>
         </section>
+  );
+
+  return (
+    <section className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
+      {/* Each control sits with the limits that apply to it. Once audio is ready,
+          these move below the preview as secondary actions. */}
+      {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
+        <div className="flex flex-wrap items-start gap-2">
+          <button type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
+            {preparing ? "Opening microphone…" : recording ? "■ Stop recording" : countdown !== null ? "Cancel countdown" : "● Record audio"}
+          </button>
+          {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? "▶ Resume recording" : "Ⅱ Pause recording"}</button>}
+        </div>
+        {allowUpload && <div className="flex flex-col items-start gap-2">
+          <label className={buttonClass("secondary")}>
+            ↑ Upload audio
+            <input
+              type="file"
+              accept=".wav,.mp3,.m4a,.webm,audio/*"
+              className="sr-only"
+              disabled={recording || preparing || countdown !== null || submitting || disabled}
+              onChange={(event) => {
+                chooseFile(event.target.files?.[0] ?? null);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <p className={hint}>WAV, MP3, M4A or WebM, up to {maxMegabytes} MB.</p>
+        </div>}
+      </div>}
+
+      {awsStreamingEnabled && user && (
+        <p className={hint}>While you record, Amazon Transcribe receives microphone audio for live text and pace.</p>
       )}
-      {error && <p className="text-sm font-semibold text-rust on-dark:text-peach" role="alert">{error}</p>}
-      {previewUrl && <audio controls src={previewUrl} className="w-full" aria-label="Preview selected audio" />}
-      {selected && (
-        <div className="flex flex-wrap gap-4">
-          <button type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
-            {submitting ? "Saving…" : submitLabel}
-          </button>
-          <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={requestDiscard}>
-            Discard
-          </button>
+
+      {confirming && (
+        <dialog ref={confirmationDialogRef} onClose={() => setConfirming(null)} onCancel={() => setConfirming(null)} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
+          <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : "Record again?"}</h3>
+          <p id="confirm-take-description" className="mt-2 text-sm text-muted">
+            {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered." : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
+          </p>
+          {confirming === "record-again" && (
+            <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
+              <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-teal" />
+              Don’t show again
+            </label>
+          )}
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(null)}>Keep this take</button>
+            {confirming === "discard"
+              ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
+              : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
+          </div>
+        </dialog>
+      )}
+
+      {countdown !== null && (
+        <div className="flex items-center gap-4 rounded-2xl border-2 border-peach bg-pale px-5 py-4 text-ink on-dark:bg-night-soft on-dark:text-cream" role="status" aria-live="assertive">
+          <span className="font-display text-6xl font-bold text-rust on-dark:text-peach" aria-hidden="true">{countdown}</span>
+          <span>Recording {resuming ? "resumes" : "starts"} in {countdown}…</span>
         </div>
       )}
+
+      {/* The meter only means something before and during recording, and it is
+          flat until a real microphone stream feeds it. */}
+      {!readyLayout && (
+        <div>
+          <div className="flex h-12 items-center gap-[3px]" aria-hidden="true" data-testid="microphone-level-meter">
+            {levels.map((level, index) => (
+              <span
+                key={index}
+                className={`min-h-1 flex-1 rounded-full ${metering ? "bg-teal on-dark:bg-mint" : "bg-line on-dark:bg-night-line"}`}
+                style={{ height: `${Math.round(level * 100)}%` }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+      {countdown === null && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
+        {recording && !paused && <span aria-hidden="true" className="recording-dot size-2.5 shrink-0 rounded-full bg-[#ff6b5e]" />}
+        <span>{statusText}</span>
+      </p>}
+      {error && <p className="text-sm font-semibold text-rust on-dark:text-peach" role="alert">{error}</p>}
+
+      {/* Ready: the take, then the one main action, then the ways to change it. */}
+      {selected && (
+        <div ref={actionsRef} className="flex flex-col gap-4">
+          {previewUrl && <audio controls src={previewUrl} className="w-full" aria-label="Preview selected audio" onLoadedMetadata={(event) => {
+            const seconds = event.currentTarget.duration;
+            if (selected instanceof File && Number.isFinite(seconds)) setFileSeconds(seconds);
+          }} />}
+          {readyLayout && <p className={hint}>{live ? "Submitting sends this recording to SpeakUp for a transcript, scores and coaching." : "Demo only. Nothing is sent to AWS."}</p>}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
+              {submitting ? "Saving…" : submitLabel}
+            </button>
+          </div>
+          {readyLayout && (
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={recordedAudio ? requestRecordAgain : startRecording}>
+                {recordedAudio ? "● Record again" : "● Record instead"}
+              </button>
+              {allowUpload && (
+                <label className={buttonClass("secondary")}>
+                  ↑ Replace audio
+                  <input
+                    type="file"
+                    accept=".wav,.mp3,.m4a,.webm,audio/*"
+                    className="sr-only"
+                    disabled={recording || preparing || countdown !== null || submitting || disabled}
+                    onChange={(event) => {
+                      chooseFile(event.target.files?.[0] ?? null);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+              <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={requestDiscard}>
+                Discard
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* While recording the live text and pace stay open; afterwards they fold away
+          below the actions, since the scored review uses the submitted audio. */}
+      {showLivePanels && (recording ? livePanels(true) : (
+        <>
+          {transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
+          <details className="rounded-xl border-2 border-line px-4 py-3 on-dark:border-night-line">
+            <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink on-dark:text-cream">Live transcript and pace estimate</summary>
+            <div className="mt-3">{livePanels(false)}</div>
+          </details>
+        </>
+      ))}
     </section>
   );
 }

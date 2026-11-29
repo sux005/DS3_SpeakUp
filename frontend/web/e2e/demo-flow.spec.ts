@@ -104,7 +104,7 @@ test.describe("fixture-backed presentation navigation", () => {
       mimeType: "audio/wav",
       buffer: Buffer.from("RIFF----WAVEfmt "),
     });
-    await expect(page.getByText("READY · practice.wav")).toBeVisible();
+    await expect(page.getByText("SELECTED · practice.wav")).toBeVisible();
     await page.getByRole("button", { name: "Start presentation with audio" }).click();
 
     await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
@@ -133,7 +133,7 @@ test.describe("fixture-backed presentation navigation", () => {
       mimeType: "audio/wav",
       buffer: Buffer.from("RIFF----WAVEfmt "),
     });
-    await expect(page.getByText("READY · take.wav")).toBeVisible();
+    await expect(page.getByText("SELECTED · take.wav")).toBeVisible();
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(page.getByText("DEMO ONLY · Nothing is sent to AWS")).toBeVisible();
     await expect(page.getByRole("button", { name: "Start presentation with audio" })).toHaveCount(0);
