@@ -1,18 +1,192 @@
 # SpeakUp design overview
 
-SpeakUp helps people review public-speaking recordings. It keeps the original
-audio, prepares a separate analysis copy, transcribes speech, measures pace,
-fillers, and pauses, and presents timestamped results and coaching feedback.
-This document explains the architecture and its main design choices. The
-[pipeline walkthrough](full-pipeline-walkthrough.md) covers runtime details;
-[API contracts](aws-payload-api.md) and [deployment instructions](../infra/README.md)
-cover the interfaces and infrastructure.
+## Overview
 
-## Users and goals
+SpeakUp is a practice tool for presentations. A speaker records a talk in the
+browser or uploads a recording, and SpeakUp returns a transcript with timed
+words and three delivery measures: speaking rate, filler words, and pauses
+inside sentences. Each measure gets a 0–4 score from a published rubric. The
+results page links every measure back to moments in the recording, so the
+speaker can replay the exact place where they rushed, said "um", or hesitated.
+Optional written coaching from a language model suggests what to try next.
 
-A speaker can record in the browser or upload audio, inspect transcript-linked
-metrics, and replay a relevant moment. Projects, recordings, and reviews must
-remain scoped to their owner. A separate voice model has not been specified.
+SpeakUp keeps the original recording unchanged, prepares a separate copy for
+analysis, and stores each speaker's presentations and attempts in their own
+account. Repeating a talk as a new attempt shows how the measures change over
+time.
+
+The hosted demo at <https://ds3speakup.vercel.app> runs this frontend against
+the development AWS stack (`speakup-dev`, `us-east-2`). Email sign-in is
+enabled. Google sign-in and AWS live transcription during recording are built
+but switched off in that demo; while recording, live text comes from the
+browser's own speech recognition where the browser offers it. The rest of
+this document explains the architecture and its design choices. The
+[pipeline walkthrough](full-pipeline-walkthrough.md) covers runtime details,
+and the [API contracts](aws-payload-api.md) and
+[deployment instructions](../infra/README.md) cover interfaces and
+infrastructure.
+
+## Customer and problem
+
+SpeakUp is aimed at students and early-career presenters who rehearse talks
+on their own: class presentations, research talks, and interview or pitch
+practice. Rehearsing alone gives little objective feedback on delivery. It is
+hard to notice your own filler words while speaking, to judge whether you are
+too fast or too slow, or to find where you hesitated without listening back
+to the whole recording.
+
+The intended benefits are:
+
+- **Concrete measures** of pace, fillers, and hesitations, instead of a
+  general impression.
+- **Evidence in context:** each measure points to the moments in the
+  recording that produced it.
+- **Comparable repeats:** attempts of the same presentation can be compared,
+  so a speaker can see whether practice is changing their delivery.
+
+These are design intentions. This document does not report customer
+interviews, surveys, or usability studies, and SpeakUp has not been evaluated
+for whether it improves anyone's speaking. The user need is an assumption
+informed by the team's own presentation experience and the research below.
+
+## Background and prior work
+
+The measures and their cutoffs come from published speech research and the
+team's own experiments. The [research index](research/README.md) lists every
+source; the main points are:
+
+- **Rubric scale.** The 0–4 scale and its level names follow the Public
+  Speaking Competence Rubric (Schreiber et al., 2012). The
+  [rubric overview](research/RUBRIC_README.md) explains each cutoff.
+- **Speaking rate.** The 135–155 words-per-minute target draws on 2,273 TED
+  talks (median 152 WPM) and on studies of lecture speed and listener
+  preference ([rubric overview](research/RUBRIC_README.md)).
+- **Filler words.** Laske & DiGennaro Reed (2024) found that listener ratings
+  fell most at about 12 fillers a minute, while about 5 a minute did not lower
+  perceived effectiveness; Niebuhr & Fischer (2019) studied fillers in real
+  business presentations. SpeakUp scores um, uh, er, erm, ah, and qualifying
+  "you know" per 100 words ([filler rubric](research/FILLER_RUBRIC.md),
+  [filler word bank](research/FILLER_WORD_BANK.md)).
+- **Pauses.** The pause-length thresholds draw on Goldman-Eisler's work and
+  Campione & Véronis (2002). SpeakUp counts only pauses inside sentences
+  against the speaker; pauses between sentences help listeners, so they are
+  reported but not scored ([pause research](research/PAUSE_RESEARCH.md)).
+
+The team also ran its own comparisons:
+
+- **Speech-to-text choice.** The team hand-labelled 12 recordings. On the
+  nine everyday-speech recordings (66 fillers), Amazon Transcribe found 90.9%
+  of the fillers, against 81.8% for the best Whisper setup (turbo with a
+  filler-heavy prompt). On the three TED talks, which had only 15 fillers,
+  Transcribe found 53.3% and both prompted Whisper setups 6.7%; the team left
+  those out of the decision because the count was too small. A detection
+  counted if it fell within 1 second of a hand-marked filler. Transcribe was
+  also cheaper at SpeakUp's scale than running a GPU server
+  ([transcription model choice](research/TRANSCRIPTION_MODEL_CHOICE.md)).
+- **Noise cancellation.** A six-clip comparison measured how much Whisper and
+  Transcribe transcripts disagree with and without noise cancellation. It
+  measures disagreement, not accuracy, and the samples are too few for a
+  broad recommendation ([ASR noise comparison](asr-noise-comparison-2026-11-09.md)).
+- **Pause detection.** On 220 hand-marked pauses across seven recordings,
+  the revised method finds 205, up from 144 with the earlier word-gap
+  clipping. It also flags 39 pauses the hand count skipped
+  ([research index](research/README.md)). The revised method is committed
+  but not yet deployed: the hosted demo still uses word-gap clipping (see
+  the status table under [Goals](#goals)).
+- **Rubric check.** Run on public talks, 15 of 18 TED talks scored a 4 for
+  fillers, while two hand-checked thesis defences scored 0 and 1
+  ([rubric overview](research/RUBRIC_README.md)). These samples are small and
+  were chosen by the team, so they show the rubric separates polished and
+  hesitant speech in these examples, not that it is valid in general.
+
+## Goals
+
+- **Measure delivery reproducibly.** Compute speaking rate, scored fillers per
+  100 words, and inside-sentence pauses per speaking-minute in Python, and
+  score them from the versioned rubric CSV. Scoring is deterministic for a
+  fixed set of inputs: the timed transcript words, the acoustic pause inputs
+  from audio preparation (or their absence), the rubric version, and the
+  scoring code version. Each result records the rubric version, which pause
+  method ran, and the producer versions of its transcript, analysis, and
+  audio-preparation artifacts, which include the deployed build. A replay
+  reuses the saved Transcribe output. Recording or uploading the same talk
+  again is not guaranteed to give the same scores, because the Transcribe
+  service and the audio-preparation build can change their output, and a new
+  scoring version (such as the prepared analysis 5.0.0) scores the same audio
+  differently.
+- **Show the evidence.** Link transcript words, fillers, and pauses to
+  replayable moments in the original recording.
+- **Support repeated practice.** Keep a speaker's presentations and attempts
+  in their account, compare attempts within a presentation, and offer a short
+  warm-up speech.
+- **Keep coaching grounded.** Generate optional coaching only from saved
+  measurements and the rubric bands, never let it change a score, and hide
+  coaching that the results page detects contradicting the measurements
+  (see the limits under [Non-goals](#non-goals)).
+- **Protect recordings.** Keep audio private and owner-scoped, keep the
+  original unchanged, and avoid losing an unsaved take in the browser.
+
+**Scoring eligibility.** A recording gets rubric scores only when it has at
+least 60 seconds of speaking time and at least one non-filler word. Speaking
+time is the span from the first word's start to the last word's end, minus
+the detected pauses. The 60-second minimum is stored in the rubric CSV. A
+shorter recording still gets its transcript and measurements, but its status
+is "insufficient speech" and all three scores are left empty rather than
+guessed. Because speaking time excludes pauses, a recording whose first and
+last words are more than 60 seconds apart can still be too short to score.
+Speaking rate uses the full first-to-last-word span as its denominator, not
+speaking time.
+
+Current status of the main capabilities. "Hosted demo" means what is
+deployed now: the Vercel frontend and the `speakup-dev` stack.
+
+| Capability | Status |
+| --- | --- |
+| Record or upload, transcript, three scored measures, replayable moments | Implemented; enabled in the hosted demo, which scores with analysis 4.0.0 |
+| Email sign-in and owner-scoped storage | Implemented; enabled in the hosted demo |
+| Attempt comparison within a presentation, warm-up speech | Implemented; enabled in the hosted demo |
+| Written coaching from a language model (Bedrock) | Implemented; enabled in the hosted demo. The results page hides coaching that its checks find contradicting the measurements |
+| Processor update (analysis 5.0.0): revised pause detection, revised comma-pause rule, and a coaching prompt that gives the model each measurement's band | Committed and packaged, with a reviewed CloudFormation change set; **not deployed**. Results in the hosted demo do not use it. After deployment, new recordings would be scored differently from earlier ones |
+| Live transcript and pace while recording | Enabled through the browser's speech recognition where available; the AWS Transcribe streaming option is built but off in the hosted demo |
+| Google sign-in | Built; off in the hosted demo |
+| Production stack with required MFA | Defined in the templates; not deployed |
+
+## Non-goals
+
+- **An overall judgment of speaking ability.** The scores cover three
+  measurable parts of delivery. They do not assess content, structure,
+  argument, slides, tone, volume, eye contact, or body language, and a high
+  score does not mean a presentation is good overall.
+- **Guaranteed-correct coaching.** Coaching text is generated by a language
+  model and can be wrong. It supplements the measurements; it does not replace
+  feedback from an instructor or audience. The checks on it are limited:
+  - The processor checks only the reply's structure: valid JSON, every
+    coaching category present, and moments that point to real transcript
+    segments. It does not check what the text claims. After repeated invalid
+    replies, the whole recording is currently marked failed, even though its
+    transcript and measurements were saved.
+  - The results page checks the coaching for the three scored measures, and
+    the overview, with English word patterns. It catches a quoted score that
+    differs from the saved score, a quoted band that does not contain the
+    measured value, pause bands given in seconds, and advice in the wrong
+    direction (such as "speed up" for a fast talk). If a measure's coaching
+    fails a check, all of it is hidden. Failing overview sentences are
+    removed.
+  - These patterns can miss contradictions worded another way, and can hide
+    correct coaching. The general coaching category and the notes on
+    individual moments are not checked.
+- **Real-time coaching.** During recording SpeakUp shows only a provisional
+  transcript and pace estimate; scores and coaching come after the recording
+  is submitted.
+- **Comparison across different presentations,** including between a warm-up
+  speech and a later presentation.
+- **Speaker identification or a voice model.** A separate voice model has not
+  been specified.
+- **Processing audio without cloud services.** Transcription and coaching run
+  on AWS, so recordings leave the speaker's device.
+- **Production readiness.** The hosted demo uses the development stack;
+  production security checks remain open (see
+  [Security and risks](#security-and-risks)).
 
 ## System architecture
 
