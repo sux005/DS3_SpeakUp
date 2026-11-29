@@ -212,5 +212,4 @@ do not receive sample analysis.
 The seeded review uses `data/demo/` (see [Demo audio](#demo-audio)).
 `data/transcript.json`, `data/analysis.json` and `data/feedback.json` remain as short
 API payload examples and test fixtures; the app no longer shows them. `data/feedback.json`
-was written for that short example, so the demo clip has no coaching. The legacy
-`TranscriptPlayer` remains in `components/` but is not used by any page.
+was written for that short example, so the demo clip has no coaching.
