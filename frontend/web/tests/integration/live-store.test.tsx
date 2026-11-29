@@ -53,6 +53,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("live store API handoff", () => {
+  it("reports a failed account load separately and loads again on reload", async () => {
+    mocks.getProjects.mockRejectedValueOnce(new Error("Network down"));
+    const { LiveProvider, useAppStore } = await import("@/lib/live-store");
+    function Probe() {
+      const store = useAppStore();
+      return <>
+        <output data-testid="load-error">{store.loadError ?? ""}</output>
+        <output data-testid="projects">{store.projects.map((item) => item.project_id).join(",")}</output>
+        <button onClick={store.reload}>Reload</button>
+      </>;
+    }
+    render(<LiveProvider><Probe /></LiveProvider>);
+    await waitFor(() => expect(screen.getByTestId("load-error").textContent).toBe("Network down"));
+    expect(screen.getByTestId("projects").textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByTestId("projects").textContent).toContain("p1"));
+    expect(screen.getByTestId("load-error").textContent).toBe("");
+    expect(mocks.getProjects).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a project and recording created while the account is still loading", async () => {
     // The account load lists projects slowly; meanwhile a save creates a project and a recording.
     let finishList!: (value: { items: unknown[] }) => void;

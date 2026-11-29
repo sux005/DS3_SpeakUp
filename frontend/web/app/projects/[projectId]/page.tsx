@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { ButtonLink } from "@/components/Button";
 import { ProjectSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
+import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { ProgressCharts } from "@/components/ProgressCharts";
 import { useAppStore } from "@/lib/live-store";
@@ -14,8 +15,7 @@ import {
   formatDate,
   formatTake,
   getProject,
-  getTakes,
-} from "@/lib/recordings";
+  getTakes, notFoundDetail } from "@/lib/recordings";
 import type { Take } from "@/lib/types";
 
 const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_132px]";
@@ -58,10 +58,11 @@ export default function ProjectPage() {
 
 function ProjectContent() {
   const { projectId } = useParams<{ projectId: string }>();
-  const { projects, recordings, ready, error } = useAppStore();
+  const { projects, recordings, ready, error, loadError, reload, live } = useAppStore();
   if (!ready) return <PageShell><ProjectSkeleton /></PageShell>;
+  if (loadError) return <PageShell><LoadFailed message={loadError} onRetry={reload} /></PageShell>;
   const project = getProject(projects, projectId);
-  if (!project) return <PageShell><MascotState message="Presentation not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  if (!project) return <PageShell><MascotState message="Presentation not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
 
   const takes = getTakes(recordings, projectId);
   const example = projectId === EXAMPLE_PROJECT_ID;
@@ -92,7 +93,7 @@ function ProjectContent() {
           <h2 className="px-5 pt-5 font-display text-2xl font-bold text-ink md:px-7 md:pt-6">{example ? "Compare the speeches" : "Your attempts"}</h2>
           <div className={`label hidden gap-6 px-5 pt-4 pb-2 md:grid md:px-7 ${columns}`}>
             <span>{example ? "Speech" : "Attempt"}</span>
-            <span>Date / speech</span>
+            <span>Date / speaking time</span>
             <span>Pace / fillers / pauses</span>
           </div>
           <ul className="pt-2 md:pt-0">
@@ -104,8 +105,8 @@ function ProjectContent() {
                 <span className="text-lg font-bold text-ink">{takeName(take)}</span>
                 <span className="text-[15px] text-muted">
                   {formatDate(take.created_at)}
-                  {/* duration_seconds runs from the first word to the last, not the whole recording. */}
-                  {take.summary_metrics && ` · ${formatClock(take.summary_metrics.duration_seconds)} of speech`}
+                  {/* Speaking time is what scoring needs 60 s of: first to last word, minus pauses. */}
+                  {take.summary_metrics && ` · ${formatClock(take.summary_metrics.speaking_duration_seconds)} speaking time`}
                 </span>
                 <span className={`font-mono text-base ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
                   <TakeResult take={take} />

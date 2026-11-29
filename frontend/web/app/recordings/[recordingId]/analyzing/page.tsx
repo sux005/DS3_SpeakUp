@@ -6,9 +6,10 @@ import { ButtonLink } from "@/components/Button";
 import { AnalyzingSkeleton } from "@/components/LoadingSkeleton";
 import { Mascot } from "@/components/Mascot";
 import { MascotState } from "@/components/MascotState";
+import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { useAppStore } from "@/lib/live-store";
-import { formatTake, getProject, getTake } from "@/lib/recordings";
+import { formatTake, getProject, getTake, notFoundDetail } from "@/lib/recordings";
 import type { RecordingStatus } from "@/lib/types";
 
 const stages = [
@@ -44,7 +45,7 @@ export default function AnalyzingPage() {
 
 function AnalyzingContent() {
   const { recordingId } = useParams<{ recordingId: string }>();
-  const { projects, recordings, reviews, ready, live, error, refreshRecording, loadReview, loadAudio } = useAppStore();
+  const { projects, recordings, reviews, ready, live, error, refreshRecording, loadReview, loadAudio, loadError, reload } = useAppStore();
   const [listeningGoal, setListeningGoal] = useState<number | null>(null);
   const recording = recordings.find((item) => item.recording_id === recordingId);
   const recordingStatus = recording?.status;
@@ -78,11 +79,12 @@ function AnalyzingContent() {
   }, [live, recording?.status, recordingId, loadReview, loadAudio]);
 
   if (!ready) return <PageShell><AnalyzingSkeleton /></PageShell>;
+  if (loadError) return <PageShell><LoadFailed message={loadError} onRetry={reload} /></PageShell>;
   if (error && !recording) return <PageShell><p role="alert">{error}</p><ButtonLink href="/">All presentations</ButtonLink></PageShell>;
   const take = getTake(recordings, recordingId);
-  if (!take) return <PageShell><MascotState message="Recording not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  if (!take) return <PageShell><MascotState message="Recording not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
   const project = getProject(projects, take.project_id);
-  if (!project) return <PageShell><MascotState message="Presentation not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  if (!project) return <PageShell><MascotState message="Presentation not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
 
   const failed = take.status === "FAILED";
   const removed = take.status === "DELETED" || take.status === "PURGE_PENDING";

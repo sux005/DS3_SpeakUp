@@ -16,6 +16,8 @@ const harness = vi.hoisted(() => ({
     ready: true,
     createProject: vi.fn(() => "created-project"),
     createRecording: vi.fn(() => "created-recording"),
+    loadError: null as string | null,
+    reload: vi.fn(),
   },
 }));
 
@@ -58,6 +60,8 @@ const project = (id = "project-1"): Project => ({ project_id: id, project_title:
 const recording = (id: string, status: Recording["status"] = "COMPLETE", projectId = "project-1"): Recording => ({ project_id: projectId, recording_id: id, created_at: "2025-01-02T00:00:00.000Z", status });
 
 beforeEach(() => {
+  harness.store.loadError = null;
+  harness.store.reload.mockClear();
   harness.params.projectId = "project-1";
   harness.params.recordingId = "recording-1";
   harness.router.push.mockReset();
@@ -198,6 +202,26 @@ describe("home and project routes", () => {
     expect(newAttempt().className).toContain("bg-peach");
   });
 
+  it("shows a failed load with Try again instead of an empty presentation list", () => {
+    harness.store.projects = [];
+    harness.store.recordings = [];
+    harness.store.loadError = "Network down";
+    render(<Home />);
+    expect(screen.getByText("Your presentations couldn’t load.")).toBeTruthy();
+    expect(screen.queryByText("No presentations yet.")).toBeNull();
+    expect(screen.getAllByText("Network down")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(harness.store.reload).toHaveBeenCalledOnce();
+  });
+
+  it("shows a failed load instead of Presentation not found", () => {
+    harness.store.projects = [];
+    harness.store.loadError = "Network down";
+    render(<ProjectPage />);
+    expect(screen.getByText("Your presentations couldn’t load.")).toBeTruthy();
+    expect(screen.queryByText("Presentation not found.")).toBeNull();
+  });
+
   it("closes the empty form without asking", () => {
     const confirm = vi.spyOn(window, "confirm");
     render(<Home />);
@@ -252,9 +276,9 @@ describe("home and project routes", () => {
     expect(screen.getAllByText("Review →").map((node) => node.getAttribute("href"))).toEqual(["/recordings/local-complete", "/recordings/complete"]);
     expect(screen.getByText("Status →").getAttribute("href")).toBe("/recordings/processing/analyzing");
     expect(screen.getByTestId("charts").textContent).toContain("charts:4");
-    // The column shows the first-to-last-word span from the analysis, not the recording length.
-    expect(screen.getByText("Date / speech")).toBeTruthy();
-    expect(screen.getByText(/· 00:10 of speech$/)).toBeTruthy();
+    // The column shows speaking time (what the 60 s minimum counts), not the first-to-last-word span.
+    expect(screen.getByText("Date / speaking time")).toBeTruthy();
+    expect(screen.getByText(/· 00:09 speaking time$/)).toBeTruthy();
   });
 
   it("handles missing projects on project and new-attempt routes", () => {

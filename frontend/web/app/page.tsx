@@ -7,6 +7,7 @@ import { pageColumn } from "@/components/PageHeading";
 import { Button, ButtonLink } from "@/components/Button";
 import { Mascot } from "@/components/Mascot";
 import { HomeSkeleton } from "@/components/LoadingSkeleton";
+import { LoadFailed } from "@/components/LoadFailed";
 import { FernCluster, Perch, ValleyBackdrop } from "@/components/Scenery";
 import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
@@ -35,7 +36,7 @@ function latestAttempt(take: Take) {
 
 export default function Home() {
   const router = useRouter();
-  const { projects, recordings, reviews, createProject, createRecording, limits, ready, error, live } = useAppStore();
+  const { projects, recordings, reviews, createProject, createRecording, limits, ready, error, live, loadError, reload } = useAppStore();
   const { configured: accounts, user } = useAuth();
   const requireSignIn = useRequireSignIn();
   const signedOut = accounts && !user;
@@ -110,7 +111,8 @@ export default function Home() {
           </div>
           <Perch className={`absolute right-2 bottom-[44px] sm:right-6 lg:right-8 ${firstVisit ? "w-[270px] md:w-[400px] lg:w-[480px]" : "w-[250px] md:w-[340px] lg:w-[420px]"}`}>
             {firstVisit && (
-              <p className="speech-bubble speech-bubble-down absolute bottom-full left-1/2 mb-4 w-max max-w-[14rem] -translate-x-1/2">Ready when you are.</p>
+              // Below sm the bubble overlapped "+ New presentation"; the mascot stays, the bubble is decorative.
+              <p className="speech-bubble speech-bubble-down absolute bottom-full left-1/2 mb-4 hidden w-max max-w-[14rem] -translate-x-1/2 sm:block">Ready when you are.</p>
             )}
             <Mascot flip className="w-full" sizes="(min-width: 1024px) 300px, 200px" />
           </Perch>
@@ -160,8 +162,11 @@ export default function Home() {
 
         <section aria-labelledby="presentations-heading" className={`flex w-full flex-col gap-6 ${creating ? "" : "-mt-8"}`}>
           <h2 id="presentations-heading" className={recent ? "sr-only" : "pt-10 font-display text-[28px] font-bold text-ink"}>Your presentations</h2>
-          {error && <p className="text-sm text-rust" role="alert">{error}</p>}
-          {!ready ? <HomeSkeleton label={live ? "Loading presentations…" : "Loading local presentations…"} /> : !recent ? (
+          {/* A failed load gets its own screen with Retry; this line is for other errors, such as a failed save. */}
+          {error && error !== loadError && <p className="text-sm text-rust" role="alert">{error}</p>}
+          {!ready ? <HomeSkeleton label={live ? "Loading presentations…" : "Loading local presentations…"} /> : loadError ? (
+            <LoadFailed message={loadError} onRetry={reload} />
+          ) : !recent ? (
             <div className="flex flex-col gap-1">
               <p className="text-lg font-semibold text-ink">{signedOut ? "Sign in to see your presentations." : "No presentations yet."}</p>
               <p className="text-muted">{signedOut ? "Your recordings and scores are saved to your account, so you can track progress over time." : "Create one to start practicing."}</p>

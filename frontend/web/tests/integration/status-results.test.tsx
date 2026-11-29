@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project, Recording, RecordingReview } from "@/lib/types";
@@ -22,8 +22,9 @@ vi.mock("@/components/PageHeading", () => ({
 }));
 vi.mock("@/components/ProgressCharts", () => ({ ProgressCharts: () => <div /> }));
 vi.mock("@/components/AudioReviewPlayer", () => ({
-  AudioReviewPlayer: ({ moments, onMomentSelect, seekRequest }: { moments: Array<{ label: string; at: number; observation?: string; nextStep?: string }>; onMomentSelect?: (moment: { label: string; at: number; observation?: string; nextStep?: string }) => void; seekRequest?: { seconds: number } }) => (
+  AudioReviewPlayer: ({ moments, onMomentSelect, seekRequest, unavailableMessage }: { moments: Array<{ label: string; at: number; observation?: string; nextStep?: string }>; onMomentSelect?: (moment: { label: string; at: number; observation?: string; nextStep?: string }) => void; seekRequest?: { seconds: number }; unavailableMessage?: string }) => (
     <div data-testid="player">
+      <span data-testid="unavailable">{unavailableMessage ?? "default"}</span>
       <span data-testid="seek-request">{seekRequest?.seconds ?? "none"}</span>
       {moments.map((moment) => <button key={moment.label} type="button" onClick={() => onMomentSelect?.(moment)}>{moment.label}</button>)}
     </div>
@@ -93,6 +94,27 @@ describe("live recording status and results", () => {
     expect(harness.store.loadAudio).toHaveBeenCalledWith("recording-1");
     expect(screen.getByRole("heading", { name: "Your results" })).toBeTruthy();
     expect(screen.getByText("Coaching isn't available for this recording.")).toBeTruthy();
+  });
+
+  it("says audio is loading in AWS mode, and says so plainly when its link fails", async () => {
+    harness.store.recordings = [recording("COMPLETE")];
+    harness.store.reviews = { "recording-1": { recording_id: "recording-1", transcript: { text: "", items: [] }, feedback: null } };
+    const { unmount } = render(<ResultsPage />);
+    expect(screen.getByTestId("unavailable").textContent).toBe("Loading audio…");
+    unmount();
+
+    harness.store.loadAudio.mockImplementationOnce(() => Promise.reject(new Error("Forbidden")));
+    render(<ResultsPage />);
+    await waitFor(() => expect(screen.getByTestId("unavailable").textContent).toBe("This recording couldn’t be loaded. Refresh the page to try again."));
+    expect(screen.queryByText(/demo data/)).toBeNull();
+  });
+
+  it("explains a missing recording in account terms in AWS mode", () => {
+    harness.store.recordings = [];
+    render(<ResultsPage />);
+    expect(screen.getByText("Recording not found.")).toBeTruthy();
+    expect(screen.getByText(/doesn’t match anything in your account/)).toBeTruthy();
+    expect(screen.queryByText(/in this browser/)).toBeNull();
   });
 
   it("filters transcript annotations, seeks from a word, and opens a coaching moment", () => {

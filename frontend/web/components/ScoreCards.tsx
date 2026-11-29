@@ -74,7 +74,7 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
             <p><span className="font-semibold">Next step:</span> {coaching.next_step}</p>
           </>
         ) : score === null ? (
-          <p>Record at least {minimumSpeakingSeconds} seconds of speech to get a score.</p>
+          <p>Record at least {minimumSpeakingSeconds} seconds of speaking time to get a score.</p>
         ) : (
           <>
             <p className="label">Measured</p>

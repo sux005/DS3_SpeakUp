@@ -1,7 +1,9 @@
+import { minimumSpeakingSeconds } from "@/lib/rubric";
+
 // A 0–4 score with a 4-segment bar, used on the results page.
 export function RubricScore({ score }: { score: number | null }) {
   if (score === null) {
-    return <p className="text-[15px] text-muted">Not scored (under 60s of speech)</p>;
+    return <p className="text-[15px] text-muted">Not scored (under {minimumSpeakingSeconds} s of speaking time)</p>;
   }
   return (
     <div className="flex items-center gap-3">

@@ -89,7 +89,7 @@ function tiedLine(tied: Scored[], label: TakeawayLine["label"], metrics: Analysi
 
 function measuredTakeaway(metrics: AnalysisMetrics): Pick<Takeaway, "strength" | "priority" | "note"> {
   const scored = scoredMetrics(metrics);
-  if (scored.length === 0) return { note: `Record at least ${minimumSpeakingSeconds} seconds of speech to get scores.` };
+  if (scored.length === 0) return { note: `Record at least ${minimumSpeakingSeconds} seconds of speaking time to get scores.` };
   const best = [...scored].sort((a, b) => b.score - a.score)[0];
   const worst = lowestScored(metrics)!;
   if (best.score === worst.score) {
@@ -138,7 +138,7 @@ export function buildNextStep(review: RecordingReview, metrics?: AnalysisMetrics
   if (general) return { text: general.next_step, source: "From coaching" };
   const lowest = metrics && lowestScored(metrics);
   if (lowest) return { text: lowest.metric.tips[lowest.score], source: `Rubric tip for your lowest score: ${lowest.metric.title}` };
-  return { text: `Record at least ${minimumSpeakingSeconds} seconds of speech to get scores and a next step.` };
+  return { text: `Record at least ${minimumSpeakingSeconds} seconds of speaking time to get scores and a next step.` };
 }
 
 // How many measured events of each kind to list when there is no coaching.
