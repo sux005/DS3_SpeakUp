@@ -51,6 +51,12 @@ function upsertRecording(recordings: Recording[], recording: Recording) {
   return next;
 }
 
+// The server's list, plus any item added locally that the list doesn't have yet.
+function keepAdded<T>(listed: T[], added: T[], id: (item: T) => string) {
+  const known = new Set(listed.map(id));
+  return [...listed, ...added.filter((item) => !known.has(id(item)))];
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "The request failed. Please try again.";
 }
@@ -135,8 +141,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           listAll((cursor) => run((jwt) => getProjectRecordings(jwt, project.project_id, cursor))),
         ));
         if (!active) return;
-        setProjects(examples ? [...allProjects.filter((project) => project.project_id !== EXAMPLE_PROJECT_ID), examples.project] : allProjects);
-        setRecordings(examples ? [...byProject.flat(), ...examples.recordings] : byProject.flat());
+        const listedProjects = examples ? [...allProjects.filter((project) => project.project_id !== EXAMPLE_PROJECT_ID), examples.project] : allProjects;
+        const listedRecordings = examples ? [...byProject.flat(), ...examples.recordings] : byProject.flat();
+        // This load cleared the lists when it started, so anything in them now was added by a
+        // save that finished meanwhile (a guest's take right after sign-in). The server's lists
+        // may have been read before that save, so keep those items rather than dropping them.
+        setProjects((added) => keepAdded(listedProjects, added, (project) => project.project_id));
+        setRecordings((added) => keepAdded(listedRecordings, added, (recording) => recording.recording_id));
         setLimits({ ...limitsFallback, ...nextLimits } as Limits);
         setError(null);
       } catch (failure) {
