@@ -190,6 +190,30 @@ describe("account button and sign-in popup", () => {
     confirm.mockRestore();
   });
 
+  it("keeps Tab and Shift+Tab inside the sign-in popup", async () => {
+    auth.value.signInOpen = true;
+    const outside = document.createElement("button");
+    outside.textContent = "Outside";
+    document.body.appendChild(outside);
+    await renderButton();
+    const dialog = screen.getByRole("dialog", { name: "Sign in" });
+    const focusable = [...dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    last.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    first.focus();
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    // Focus that has escaped the popup is brought back in.
+    outside.focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    outside.remove();
+  });
+
   it("signs in from the popup and shows neutral errors", async () => {
     auth.value.signInOpen = true;
     auth.value.signIn.mockRejectedValueOnce({ code: "NotAuthorizedException" }).mockResolvedValueOnce(undefined);

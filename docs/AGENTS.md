@@ -152,6 +152,9 @@ timed words with filler highlighting, filters, and click-to-seek playback.
 Recording, the single start/resume countdown, Pause / Resume, preview, retake
 confirmation, and provisional live transcript and pace run in the browser. Pause
 freezes active recording time; the live filler estimate is no longer shown.
+An unsaved take asks before Discard, Replace audio, Record again, sign-out,
+in-app links, reload or tab close, and browser Back/Forward (through the
+Navigation API where the browser marks the step cancellable).
 Live-mode page load still reads session, projects, and limits;
 **Start presentation with audio** triggers project creation and audio
 upload. With `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1`, the authenticated recorder
