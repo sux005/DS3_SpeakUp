@@ -625,6 +625,67 @@ describe("RecorderUploader live transcript", () => {
     expect(screen.getByText(/Live transcription stopped/)).toBeTruthy();
   });
 
+  it("after Stop, puts the preview and one main action before the folded live panels", async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const { container } = render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} allowUpload onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => FakeRecognition.instances[0].emitResult("an opening line", true));
+    expect(container.querySelector('[data-testid="microphone-level-meter"]')).toBeTruthy();
+    expect(container.querySelector("details")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+
+    // A real status: what was recorded and for how long, not a generated filename.
+    expect(screen.getByText("RECORDED · 00:02")).toBeTruthy();
+    expect(screen.queryByText(/speakup-recording-/)).toBeNull();
+    expect(screen.getByText(/sends this recording|Nothing is sent to AWS/)).toBeTruthy();
+    expect(container.querySelector('[data-testid="microphone-level-meter"]')).toBeNull();
+
+    // Preview, then submit, then the live panels, which start folded.
+    const preview = screen.getByLabelText("Preview selected audio");
+    const submit = screen.getByRole("button", { name: "Analyze demo recording" });
+    const panels = container.querySelector("details")!;
+    expect(panels.open).toBe(false);
+    expect(panels.textContent).toContain("an opening line");
+    expect(preview.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(submit.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "nearest" }));
+
+    // Submit is the only orange button; changing the take is secondary.
+    const orange = screen.getAllByRole("button").filter((button) => button.className.includes("bg-peach"));
+    expect(orange).toEqual([submit]);
+    for (const name of ["● Record again", "Discard"]) {
+      expect(screen.getByRole("button", { name }).className).toContain("bg-card");
+    }
+    expect(screen.getByText("↑ Replace audio").className).toContain("bg-card");
+    expect(screen.queryByRole("button", { name: "● Record audio" })).toBeNull();
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  });
+
+  it("stops saying the audio is still recording once recording stops", async () => {
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => FakeRecognition.instances[0].onerror?.({ error: "network" }));
+    expect(screen.getByText(/still recording/)).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(screen.queryByText(/still recording/)).toBeNull();
+    expect(screen.getByText("Live text stopped partway, so it may be incomplete. Your full recording is ready to analyze.")).toBeTruthy();
+  });
+
+  it("explains missing live text after Stop when the browser has no speech recognition", async () => {
+    Reflect.deleteProperty(window, "SpeechRecognition");
+    Reflect.deleteProperty(window, "webkitSpeechRecognition");
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    expect(screen.getByText(/Recording still works/)).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(screen.queryByText(/Recording still works|still recording/)).toBeNull();
+    expect(screen.getByText(/Live text wasn’t available for this take/)).toBeTruthy();
+  });
+
   it("keeps audio unsubmitted if the recorder cannot start after the countdown", async () => {
     const onSubmit = vi.fn();
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);

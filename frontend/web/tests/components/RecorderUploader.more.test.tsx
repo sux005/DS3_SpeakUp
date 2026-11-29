@@ -26,7 +26,8 @@ class FakeRecorder {
 }
 
 function choose(file: File) {
-  fireEvent.change(screen.getByLabelText("↑ Upload audio"), { target: { files: [file] } });
+  // "Upload audio" before any audio is chosen, "Replace audio" once some is ready.
+  fireEvent.change(screen.getByLabelText(/↑ (Upload|Replace) audio/), { target: { files: [file] } });
 }
 
 async function beginRecording() {
@@ -114,7 +115,8 @@ describe("RecorderUploader edge cases", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })); });
     expect(tracks.every((track) => track.stop).valueOf()).toBeTruthy();
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
-    expect(screen.getByText(/READY · speakup-recording-/)).toBeTruthy();
+    expect(screen.getByText("RECORDED · 00:00")).toBeTruthy();
+    expect(screen.queryByText(/speakup-recording-/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(onSubmit.mock.calls[0][0]).toBeInstanceOf(Blob);
@@ -171,7 +173,7 @@ describe("RecorderUploader edge cases", () => {
     await beginRecording();
     await act(async () => { vi.advanceTimersByTime(1_250); });
     expect(FakeRecorder.instances[0].stop).toHaveBeenCalledOnce();
-    expect(screen.getByText(/READY · speakup-recording-/)).toBeTruthy();
+    expect(screen.getByText("RECORDED · 00:01")).toBeTruthy();
   });
 
   it("revokes the previous preview when replacing a file", () => {
@@ -180,7 +182,7 @@ describe("RecorderUploader edge cases", () => {
     const firstUrl = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.results[0]?.value;
     choose(new File(["two"], "two.wav", { type: "audio/wav" }));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(firstUrl);
-    expect(screen.getByText("READY · two.wav")).toBeTruthy();
+    expect(screen.getByText("SELECTED · two.wav")).toBeTruthy();
   });
 
   it("stops an active stream and revokes the preview on unmount", async () => {
