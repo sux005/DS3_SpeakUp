@@ -255,6 +255,9 @@ access uses the short-lived `speakup` profile.
   failures through the workflow, EventBridge fallback, and stale-workflow
   reconciler. Active workflows cannot be soft-deleted.
 - Keep Regional AWS resources in the project's selected Region, `us-east-2`.
+- CORS origins are exact: `CorsAllowedOrigin` plus at most one optional
+  `AdditionalCorsAllowedOrigin`. Never pass a comma list or wildcard. Cognito
+  callback and logout URLs use `CorsAllowedOrigin` only.
 - Pauses: the audio-prep worker stores `pause_inputs` (energy silences + Silero VAD
   speech, `src/audio/pause_detection.py`) in its report; the processor passes them to
   `score_transcribe_items(..., acoustic=...)`. Missing inputs fall back to Transcribe

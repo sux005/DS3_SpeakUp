@@ -24,7 +24,9 @@ the stack does not delete recordings, users, or DynamoDB data.
 - AWS CLI profile on this workstation: `speakup` (other developers may use a different local profile name)
 - selected Region: `us-east-2`
 - stack name: `speakup-dev`
-- frontend origin: `http://localhost:3000`
+- frontend origin: `http://localhost:3000` (`CorsAllowedOrigin`). `AdditionalCorsAllowedOrigin`
+  optionally adds one more exact origin, such as the hosted site, to S3 and HTTP API CORS.
+  It takes a single `https://host` (or `http://localhost:3000`), never a list or wildcard.
 - Bedrock model: in-Region `amazon.nova-lite-v1:0`
 - Bedrock inference API: `converse` by default; `mantle-chat` is available for
   models exposed through the signed Bedrock Mantle endpoint
@@ -64,9 +66,11 @@ Two redirect addresses are involved, and only one goes in Google Cloud:
 | `https://<CognitoDomain>/oauth2/idpresponse` | Google OAuth client, "Authorized redirect URIs" | You, in step 5 |
 | `<CorsAllowedOrigin>/auth/callback` (the site's own page) | Cognito app client | The stack, from `CorsAllowedOrigin` |
 
-So when the site moves to a hosted URL, redeploy with `CorsAllowedOrigin=<that URL>`.
-The Google client does not change. Only one site origin works at a time, so a stack
-pointed at the hosted site no longer accepts Google sign-in from `localhost`.
+CORS can allow the hosted site and `localhost` together through
+`AdditionalCorsAllowedOrigin`, but the Cognito callback and logout URLs come only from
+`CorsAllowedOrigin`. Google sign-in therefore works from one site at a time: to use it on
+the hosted URL, set `CorsAllowedOrigin=<that URL>` (and `AdditionalCorsAllowedOrigin` to
+`http://localhost:3000` if local CORS should keep working). The Google client does not change.
 
 This adds a Cognito hosted sign-in domain, a Google identity provider, and the
 authorization code flow (with PKCE in the browser) on the existing app client. The

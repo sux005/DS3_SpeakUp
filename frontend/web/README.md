@@ -67,7 +67,7 @@ npx vercel link            # once; choose the team scope and project
 npx vercel deploy --prod   # build on Vercel and publish to the production domain
 ```
 
-With no environment variables set in the Vercel project, the build is a sample-data demo: every page shows a **SAMPLE-DATA DEMO** banner, and nothing reaches AWS. The demo clip is not uploaded, so the seeded review has no playback. To connect AWS, set the account variables from [Accounts](#accounts-cognito-sign-in) in the project's Production environment and redeploy. Never set `SPEAKUP_DEV_GUEST_MODE` there. The backend accepts one origin (`CorsAllowedOrigin`), so only the stable production domain works; preview URLs change with every deploy.
+With no environment variables set in the Vercel project, the build is a sample-data demo: every page shows a **SAMPLE-DATA DEMO** banner, and nothing reaches AWS. The demo clip is not uploaded, so the seeded review has no playback. To connect AWS, set the account variables from [Accounts](#accounts-cognito-sign-in) in the project's Production environment and redeploy. Never set `SPEAKUP_DEV_GUEST_MODE` there. The backend accepts only exact origins (`CorsAllowedOrigin` plus an optional `AdditionalCorsAllowedOrigin`), so use the stable production domain, `https://ds3speakup.vercel.app`; preview URLs change with every deploy and never pass CORS.
 
 ## Tests
 
