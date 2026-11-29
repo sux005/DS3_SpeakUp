@@ -50,6 +50,14 @@ const SKIP_RECORD_AGAIN_CONFIRMATION = "speakup-skip-record-again-confirmation";
 const silence = () => Array<number>(METER_BARS).fill(0);
 const joinTranscript = (left: string, right: string) => [left.trim(), right.trim()].filter(Boolean).join(" ");
 
+// Pace colours follow the theme on ordinary cards and keep the night palette on
+// forest panels (data-surface="dark"), where the recorder also appears.
+const paceColors = {
+  below: { stroke: "stroke-rust on-dark:stroke-peach", text: "text-rust on-dark:text-peach", marker: "bg-rust ring-rust on-dark:bg-peach on-dark:ring-peach" },
+  target: { stroke: "stroke-teal on-dark:stroke-mint", text: "text-teal on-dark:text-mint", marker: "bg-teal ring-teal on-dark:bg-mint on-dark:ring-mint" },
+  above: { stroke: "stroke-violet on-dark:stroke-rose", text: "text-violet on-dark:text-rose", marker: "bg-violet ring-violet on-dark:bg-rose on-dark:ring-rose" },
+};
+
 function PaceTrend({ samples }: { samples: PaceSample[] }) {
   if (samples.length === 0) {
     return null;
@@ -61,27 +69,27 @@ function PaceTrend({ samples }: { samples: PaceSample[] }) {
   const y = (wpm: number) => 84 - ((Math.max(100, Math.min(180, wpm)) - 100) / 80) * 68;
 
   return (
-    <div className="mt-4 border-t border-night-line pt-4">
+    <div className="mt-4 border-t border-line pt-4 on-dark:border-night-line">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="font-mono text-xs uppercase text-mint">Pace trend</p>
+          <p className="font-mono text-xs uppercase text-teal on-dark:text-mint">Pace trend</p>
         </div>
-        <span className="font-mono text-xs text-mint">{formatDuration(first.second)}–{formatDuration(last.second)}</span>
+        <span className="font-mono text-xs text-teal on-dark:text-mint">{formatDuration(first.second)}–{formatDuration(last.second)}</span>
       </div>
-      <div className="mt-3 rounded-lg border border-night-line bg-night/20 p-3">
+      <div className="mt-3 rounded-lg border border-line bg-card p-3 on-dark:border-night-line on-dark:bg-night/20">
         <svg className="block h-24 w-full" viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label={samples.length === 1 ? `Pace trend started at ${first.wpm} words per minute, with a target of 135 to 155` : `Pace trend from ${first.wpm} to ${last.wpm} words per minute, with a target of 135 to 155`}>
-          <rect x="0" y={y(155)} width="600" height={y(135) - y(155)} className="fill-mint/15" />
-          <line x1="0" x2="600" y1={y(155)} y2={y(155)} className="stroke-mint/45" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
-          <line x1="0" x2="600" y1={y(135)} y2={y(135)} className="stroke-mint/45" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
-          {samples.length === 1 && <line x1="294" x2="306" y1={y(first.wpm)} y2={y(first.wpm)} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" className={first.wpm < 135 ? "stroke-peach" : first.wpm > 155 ? "stroke-rose" : "stroke-mint"} />}
+          <rect x="0" y={y(155)} width="600" height={y(135) - y(155)} className="fill-teal/15 on-dark:fill-mint/15" />
+          <line x1="0" x2="600" y1={y(155)} y2={y(155)} className="stroke-teal/45 on-dark:stroke-mint/45" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+          <line x1="0" x2="600" y1={y(135)} y2={y(135)} className="stroke-teal/45 on-dark:stroke-mint/45" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+          {samples.length === 1 && <line x1="294" x2="306" y1={y(first.wpm)} y2={y(first.wpm)} strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" className={first.wpm < 135 ? paceColors.below.stroke : first.wpm > 155 ? paceColors.above.stroke : paceColors.target.stroke} />}
           {samples.slice(1).map((sample, index) => {
             const previous = samples[index];
-            return <line key={sample.second} x1={x(previous.second)} y1={y(previous.wpm)} x2={x(sample.second)} y2={y(sample.wpm)} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" className={sample.wpm < 135 ? "stroke-peach" : sample.wpm > 155 ? "stroke-rose" : "stroke-mint"} />;
+            return <line key={sample.second} x1={x(previous.second)} y1={y(previous.wpm)} x2={x(sample.second)} y2={y(sample.wpm)} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" className={sample.wpm < 135 ? paceColors.below.stroke : sample.wpm > 155 ? paceColors.above.stroke : paceColors.target.stroke} />;
           })}
         </svg>
-        <div className="mt-1 flex justify-between font-mono text-xs text-mint/80" aria-hidden="true"><span>{formatDuration(first.second)}</span><span>Time →</span><span>{formatDuration(last.second)}</span></div>
+        <div className="mt-1 flex justify-between font-mono text-xs text-muted on-dark:text-mint/80" aria-hidden="true"><span>{formatDuration(first.second)}</span><span>Time →</span><span>{formatDuration(last.second)}</span></div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mint"><span><span className="mr-1 text-peach">●</span>Below</span><span><span className="mr-1 text-mint">●</span>Target</span><span><span className="mr-1 text-rose">●</span>Above</span></div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-teal on-dark:text-mint"><span><span className={`mr-1 ${paceColors.below.text}`}>●</span>Below</span><span><span className={`mr-1 ${paceColors.target.text}`}>●</span>Target</span><span><span className={`mr-1 ${paceColors.above.text}`}>●</span>Above</span></div>
     </div>
   );
 }
@@ -705,7 +713,7 @@ export function RecorderUploader({
   const feedback = liveFeedback(joinTranscript(finalTranscript, interimTranscript), elapsed);
   const paceText = feedback.pace === null ? recording ? "Collecting speech…" : "Not enough speech to estimate pace" : feedback.pace < 135 ? "Below target pace" : feedback.pace > 155 ? "Above target pace" : "Within target pace";
   const pacePosition = feedback.pace === null ? 0 : Math.max(0, Math.min(100, ((feedback.pace - 80) / 120) * 100));
-  const paceMarkerColor = feedback.pace !== null && feedback.pace > 155 ? "bg-rose ring-rose" : feedback.pace !== null && feedback.pace >= 135 ? "bg-mint ring-mint" : "bg-peach ring-peach";
+  const paceMarkerColor = paceColors[feedback.pace !== null && feedback.pace > 155 ? "above" : feedback.pace !== null && feedback.pace >= 135 ? "target" : "below"].marker;
 
   return (
     <section className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
@@ -755,8 +763,8 @@ export function RecorderUploader({
       )}
 
       {countdown !== null && (
-        <div className="flex items-center gap-4 rounded-2xl border-2 border-peach bg-night-soft px-5 py-4 text-cream" role="status" aria-live="assertive">
-          <span className="font-display text-6xl font-bold text-peach" aria-hidden="true">{countdown}</span>
+        <div className="flex items-center gap-4 rounded-2xl border-2 border-peach bg-pale px-5 py-4 text-ink on-dark:bg-night-soft on-dark:text-cream" role="status" aria-live="assertive">
+          <span className="font-display text-6xl font-bold text-rust on-dark:text-peach" aria-hidden="true">{countdown}</span>
           <span>Recording {resuming ? "resumes" : "starts"} in {countdown}…</span>
         </div>
       )}
@@ -781,40 +789,40 @@ export function RecorderUploader({
       {(recording || finalTranscript || interimTranscript || transcriptNotice) && (
         <section className="flex min-w-0 flex-col gap-3" aria-label="Live transcript">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-xl font-bold text-cream">Transcript</h3>
-            <span className="rounded-lg border-2 border-night-line px-2.5 py-1 font-mono text-xs text-mint">
+            <h3 className="font-display text-xl font-bold text-ink on-dark:text-cream">Transcript</h3>
+            <span className="rounded-lg border-2 border-line px-2.5 py-1 font-mono text-xs text-teal on-dark:border-night-line on-dark:text-mint">
               {paused ? "PAUSED" : recording ? "LIVE" : "RECORDED"}
             </span>
           </div>
-          <div className="overflow-hidden rounded-2xl border-2 border-night-line">
-            <div className="flex min-h-28 flex-col gap-2 bg-night-soft px-4 py-3 sm:flex-row sm:gap-4">
-              <span className="w-24 shrink-0 pt-1 font-mono text-xs text-peach">
+          <div className="overflow-hidden rounded-2xl border-2 border-line on-dark:border-night-line">
+            <div className="flex min-h-28 flex-col gap-2 bg-pale px-4 py-3 sm:flex-row sm:gap-4 on-dark:bg-night-soft">
+              <span className="w-24 shrink-0 pt-1 font-mono text-xs text-rust on-dark:text-peach">
                 {formatDuration(elapsed)} · {paused ? "PAUSED" : recording ? "LIVE" : "CAPTURED"}
               </span>
-              <p className="min-w-0 whitespace-pre-wrap text-[17px] leading-relaxed text-mint" aria-live="polite">
-                {finalTranscript || interimTranscript ? <>{finalTranscript}{finalTranscript && interimTranscript ? " " : ""}<span className="text-cream/65">{interimTranscript}</span></> : paused ? "Recording paused." : recording ? "Listening for speech…" : "No live words were captured."}
+              <p className="min-w-0 whitespace-pre-wrap text-[17px] leading-relaxed text-ink on-dark:text-mint" aria-live="polite">
+                {finalTranscript || interimTranscript ? <>{finalTranscript}{finalTranscript && interimTranscript ? " " : ""}<span className="text-muted on-dark:text-cream/65">{interimTranscript}</span></> : paused ? "Recording paused." : recording ? "Listening for speech…" : "No live words were captured."}
               </p>
             </div>
           </div>
-          <div className="rounded-xl border-2 border-night-line bg-night-soft p-4" aria-label="Live speaking pace">
-            <p className="font-mono text-xs uppercase text-mint">Speaking pace · live estimate</p>
+          <div className="rounded-xl border-2 border-line bg-pale p-4 on-dark:border-night-line on-dark:bg-night-soft" aria-label="Live speaking pace">
+            <p className="font-mono text-xs uppercase text-teal on-dark:text-mint">Speaking pace · live estimate</p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="font-display text-3xl font-bold text-cream" aria-label={feedback.pace === null ? "Pace estimate unavailable" : `Estimated pace ${feedback.pace} words per minute`}>{feedback.pace ?? "—"} <span className="font-sans text-sm font-normal">WPM</span></p>
-              <p className="text-sm text-mint" aria-live="polite">{paceText}</p>
-              {feedback.pace !== null && elapsed < 15 && <span className="rounded-full border border-peach/50 px-2 py-0.5 font-mono text-xs text-peach">EARLY ESTIMATE</span>}
+              <p className="font-display text-3xl font-bold text-ink on-dark:text-cream" aria-label={feedback.pace === null ? "Pace estimate unavailable" : `Estimated pace ${feedback.pace} words per minute`}>{feedback.pace ?? "—"} <span className="font-sans text-sm font-normal">WPM</span></p>
+              <p className="text-sm text-teal on-dark:text-mint" aria-live="polite">{paceText}</p>
+              {feedback.pace !== null && elapsed < 15 && <span className="rounded-full border border-rust/50 px-2 py-0.5 font-mono text-xs text-rust on-dark:border-peach/50 on-dark:text-peach">EARLY ESTIMATE</span>}
             </div>
             <div className="mt-5 px-2" role="img" aria-label={feedback.pace === null ? "Pace scale from 80 to 200 words per minute; target is 135 to 155; waiting for an estimate" : `Pace scale from 80 to 200 words per minute; target is 135 to 155; current estimate is ${feedback.pace}`}>
-              <div className="relative h-4 rounded-full bg-night-line">
-                <span className="absolute inset-y-0 rounded-full bg-mint/70" style={{ left: "45.83%", width: "16.67%" }} />
-                {feedback.pace !== null && <span className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-night-soft ring-2 ${paceMarkerColor}`} style={{ left: `${pacePosition}%` }} />}
+              <div className="relative h-4 rounded-full bg-line on-dark:bg-night-line">
+                <span className="absolute inset-y-0 rounded-full bg-teal/60 on-dark:bg-mint/70" style={{ left: "45.83%", width: "16.67%" }} />
+                {feedback.pace !== null && <span className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-pale ring-2 on-dark:border-night-soft ${paceMarkerColor}`} style={{ left: `${pacePosition}%` }} />}
               </div>
-              <div className="relative mt-2 h-4 font-mono text-xs text-mint/80" aria-hidden="true"><span className="absolute left-0">80</span><span className="absolute -translate-x-1/2" style={{ left: "45.83%" }}>135</span><span className="absolute -translate-x-1/2" style={{ left: "62.5%" }}>155</span><span className="absolute right-0">200+</span></div>
-              <div className="mt-2 flex justify-between text-xs text-mint" aria-hidden="true"><span>Slower</span><span>Target 135–155 WPM</span><span>Faster</span></div>
+              <div className="relative mt-2 h-4 font-mono text-xs text-muted on-dark:text-mint/80" aria-hidden="true"><span className="absolute left-0">80</span><span className="absolute -translate-x-1/2" style={{ left: "45.83%" }}>135</span><span className="absolute -translate-x-1/2" style={{ left: "62.5%" }}>155</span><span className="absolute right-0">200+</span></div>
+              <div className="mt-2 flex justify-between text-xs text-teal on-dark:text-mint" aria-hidden="true"><span>Slower</span><span>Target 135–155 WPM</span><span>Faster</span></div>
             </div>
             <PaceTrend samples={paceHistory} />
           </div>
-          {transcriptNotice && <p className="text-sm text-peach" role="status">{transcriptNotice}</p>}
-          <p className="text-xs text-cream/70">This pace estimate includes words still changing in your browser. Your scored review uses the submitted audio.</p>
+          {transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
+          <p className="text-xs text-muted on-dark:text-cream/70">This pace estimate includes words still changing in your browser. Your scored review uses the submitted audio.</p>
         </section>
       )}
       {error && <p className="text-sm font-semibold text-rust on-dark:text-peach" role="alert">{error}</p>}
