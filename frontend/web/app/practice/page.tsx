@@ -19,6 +19,8 @@ export default function PracticePage() {
   const { configured, user, openSignIn, signInOpen } = useAuth();
   // Ends a guest's pending submission if they close sign-in without signing in.
   const endPendingSignIn = useRef<(() => void) | null>(null);
+  // The warm-up presentation from a save that failed partway, so a retry reuses it.
+  const savedProject = useRef<{ title: string; id: string } | null>(null);
   const [prompt, setPrompt] = useState<PracticePrompt>(PRACTICE_PROMPTS[0]);
   const [status, setStatus] = useState<RecorderStatus>("idle");
 
@@ -31,7 +33,12 @@ export default function PracticePage() {
   const onStatusChange = useCallback((next: RecorderStatus) => setStatus(next), []);
 
   async function save(audio: Blob, filename: string) {
-    const projectId = await createProject(`Warm-up: ${prompt.title}`, promptDescription(prompt));
+    const title = `Warm-up: ${prompt.title}`;
+    let projectId = savedProject.current?.title === title ? savedProject.current.id : undefined;
+    if (!projectId) {
+      projectId = await createProject(title, promptDescription(prompt));
+      savedProject.current = { title, id: projectId };
+    }
     const recordingId = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${recordingId}/analyzing`);
   }
