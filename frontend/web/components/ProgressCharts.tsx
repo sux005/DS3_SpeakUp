@@ -127,11 +127,14 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
               <p className="text-sm text-muted">{chart.unit} · shaded band is the target</p>
               <Plot values={values} labels={scored.map((t) => `T${t.take}`)} band={chart.band} />
               <p className="flex flex-wrap gap-x-5 text-sm text-ink">
-                {scored.map((t, i) => (
-                  <span key={t.recording_id}>
-                    {formatTake(t.take)} · {values[i]}
-                  </span>
-                ))}
+                {scored.map((t, i) => {
+                  const score = t.summary_metrics!.rubric_scores[chart.key];
+                  return (
+                    <span key={t.recording_id}>
+                      {formatTake(t.take)} · {values[i]} · <span className="font-semibold">{score === null ? "Not scored" : `Score ${score} of 4`}</span>
+                    </span>
+                  );
+                })}
               </p>
               <p className="text-sm text-muted">{chart.note}</p>
             </div>

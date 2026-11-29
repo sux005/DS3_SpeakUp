@@ -39,6 +39,9 @@ describe("ProgressCharts", () => {
     expect(screen.getByText(/Take 01 · 120/)).toBeTruthy();
     expect(screen.getByText(/Take 03 · 145/)).toBeTruthy();
     expect(screen.queryByText(/Take 02/)).toBeNull();
+    // Each take in a trend carries its rubric score, as the single-attempt view does.
+    expect(screen.getAllByText("Score 3 of 4")).toHaveLength(4);
+    expect(screen.getAllByText("Score 4 of 4")).toHaveLength(2);
     expect(document.querySelectorAll("svg")).toHaveLength(3);
     expect(document.querySelectorAll("circle")).toHaveLength(6);
     expect(document.body.textContent).not.toContain("NaN");
