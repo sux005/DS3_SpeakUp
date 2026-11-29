@@ -154,6 +154,19 @@ describe("2-minute practice page", () => {
     expect(harness.router.push).not.toHaveBeenCalled();
   });
 
+  it("retries a failed save into the same warm-up presentation", async () => {
+    harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed."));
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).resolves.toBeUndefined();
+    expect(harness.store.createProject).toHaveBeenCalledTimes(1);
+    expect(harness.store.createRecording).toHaveBeenCalledTimes(2);
+    expect(harness.store.createRecording).toHaveBeenLastCalledWith("practice-project", expect.any(Blob), "take.webm");
+  });
+
   it("ends the pending submission without saving when sign-in is closed", async () => {
     harness.auth.configured = true;
     const { rerender } = render(<PracticePage />);
