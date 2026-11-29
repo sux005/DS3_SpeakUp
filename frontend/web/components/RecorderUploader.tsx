@@ -564,6 +564,8 @@ export function RecorderUploader({
   }
 
   async function startRecording() {
+    // The record button is disabled while the microphone opens, which would drop focus.
+    if (document.activeElement === recordButtonRef.current) pendingFocusRef.current = "record";
     if (pendingRef.current || recording) return;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -733,6 +735,8 @@ export function RecorderUploader({
     if (countdownTimerRef.current !== null) window.clearTimeout(countdownTimerRef.current);
     countdownTimerRef.current = null;
     setCountdown(null);
+    // The countdown control goes away; with a take still here, its submit button takes focus.
+    pendingFocusRef.current = selected ? "submit" : "record";
     if (recording && paused) {
       setResuming(false);
       return;
@@ -801,7 +805,10 @@ export function RecorderUploader({
     setSubmitting(true);
     try {
       // Cancelled keeps the take, its warning and no error; only a confirmed save ends them.
-      if ((await onSubmit(selected, filename)) === "saved") setSavedTake(selected);
+      const result = await onSubmit(selected, filename);
+      if (result === "saved") setSavedTake(selected);
+      // Submit was disabled while waiting (for example behind sign-in), so focus fell to the page.
+      else pendingFocusRef.current = "submit";
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
     } finally {
@@ -813,8 +820,10 @@ export function RecorderUploader({
   // Recording now, or holding a recorded take the page hasn't accepted yet.
   const unsavedTake = recording || countdown !== null || (recordedAudio && selected !== savedTake);
 
-  // Leaving would drop the take: closing or reloading the tab, or following a link.
-  // (The browser's Back button can't be intercepted by an App Router page.)
+  // Leaving would drop the take: closing or reloading the tab, following a link,
+  // or Back/Forward within the app. Back/Forward is caught through the
+  // Navigation API where the browser offers it and marks the step cancellable;
+  // elsewhere it behaves as before (leaving the site is still caught by beforeunload).
   useEffect(() => {
     if (!unsavedTake) return;
     const release = holdUnsavedRecording();
@@ -832,13 +841,22 @@ export function RecorderUploader({
       event.preventDefault();
       event.stopPropagation();
     };
+    const traverse = (event: Event) => {
+      const step = event as Event & { navigationType?: string };
+      if (step.navigationType !== "traverse" || !step.cancelable) return;
+      if (window.confirm(UNSAVED_RECORDING_WARNING)) return;
+      step.preventDefault();
+    };
+    const navigationApi = (window as Window & { navigation?: EventTarget }).navigation;
     window.addEventListener("beforeunload", beforeUnload);
     // Capture runs before Next's Link handler, so a declined prompt stops client navigation too.
     document.addEventListener("click", followLink, true);
+    navigationApi?.addEventListener("navigate", traverse);
     return () => {
       release();
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", followLink, true);
+      navigationApi?.removeEventListener("navigate", traverse);
     };
   }, [unsavedTake]);
 

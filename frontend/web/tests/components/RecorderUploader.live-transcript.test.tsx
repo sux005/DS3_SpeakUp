@@ -551,6 +551,54 @@ describe("RecorderUploader live transcript", () => {
     expect(fireEvent.click(link)).toBe(true);
   });
 
+  describe("browser Back and Forward", () => {
+    // jsdom has no Navigation API; a stand-in dispatches navigate events like Chromium does.
+    const navigateEvent = (navigationType: string, cancelable = true) =>
+      Object.assign(new Event("navigate", { cancelable }), { navigationType });
+    let navigation: EventTarget;
+    beforeEach(() => {
+      navigation = new EventTarget();
+      Object.defineProperty(window, "navigation", { configurable: true, value: navigation });
+    });
+    afterEach(() => Reflect.deleteProperty(window, "navigation"));
+
+    async function recordTake(onSubmit = vi.fn()) {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    }
+
+    it("asks before Back drops an unsaved take, and stays when declined", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      await recordTake();
+      const back = navigateEvent("traverse");
+      navigation.dispatchEvent(back);
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+      expect(back.defaultPrevented).toBe(true);
+      expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+
+      confirm.mockReturnValue(true);
+      const again = navigateEvent("traverse");
+      navigation.dispatchEvent(again);
+      expect(again.defaultPrevented).toBe(false);
+    });
+
+    it("leaves other navigations, uncancellable ones and saved takes alone", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const onSubmit = vi.fn().mockResolvedValue("saved");
+      await recordTake(onSubmit);
+      navigation.dispatchEvent(navigateEvent("push"));
+      navigation.dispatchEvent(navigateEvent("traverse", false));
+      expect(confirm).not.toHaveBeenCalled();
+
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+      const back = navigateEvent("traverse");
+      navigation.dispatchEvent(back);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(back.defaultPrevented).toBe(false);
+    });
+  });
+
   it("stops warning once the recording has been submitted", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const onSubmit = vi.fn().mockResolvedValue("saved");
@@ -750,6 +798,35 @@ describe("RecorderUploader live transcript", () => {
       input.focus();
       await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+    });
+
+    it("keeps focus on the record control while the microphone opens", async () => {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await press(screen.getByRole("button", { name: "● Record audio" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel countdown" }));
+    });
+
+    it("returns to the take's submit button after cancelling the Record again countdown", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      await press(screen.getByRole("button", { name: /^Record again$/ }));
+      await press(screen.getByRole("button", { name: "Cancel countdown" }));
+      expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("returns to submit after a cancelled submission, once it is enabled again", async () => {
+      const onSubmit = vi.fn(async () => {
+        // Behind sign-in the submit button is disabled and focus moves into the dialog.
+        (document.activeElement as HTMLElement | null)?.blur();
+        return "cancelled" as const;
+      });
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+      await press(screen.getByRole("button", { name: "Analyze demo recording" }));
+      expect(onSubmit).toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
     });
 
     it("moves to the record button after a confirmed Discard", async () => {
