@@ -153,7 +153,9 @@ export function RecorderUploader({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [resuming, setResuming] = useState(false);
   // Which "this deletes your take" question is open, if any.
-  const [confirming, setConfirming] = useState<"record-again" | "discard" | null>(null);
+  const [confirming, setConfirming] = useState<"record-again" | "discard" | "replace" | null>(null);
+  // A chosen file waiting for confirmation before it replaces a recorded take.
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   // The take the page has accepted. Once saved, leaving no longer needs a warning.
   const [savedTake, setSavedTake] = useState<Blob | null>(null);
   const [doNotShowAgain, setDoNotShowAgain] = useState(false);
@@ -445,22 +447,42 @@ export function RecorderUploader({
     return true;
   }
 
+  // The new file is checked before anything happens to the current audio, so a
+  // cancelled picker or a rejected file leaves the take, its preview and its live
+  // text exactly as they were.
   function chooseFile(file: File | null) {
-    setError(null);
     if (!file) return;
-    clearTranscript();
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    previewUrlRef.current = null;
-    setPreviewUrl(null);
-    setSelected(null);
-    setFilename("");
     if (!/^audio\/(wav|x-wav|mpeg|mp3|mp4|webm|ogg)$/.test(file.type) &&
         !/\.(wav|mp3|m4a|webm)$/i.test(file.name)) {
       setError("Choose a WAV, MP3, M4A, or WebM audio file.");
       return;
     }
     if (!validate(file)) return;
+    // A recorded take exists only in this tab, so replacing an unsaved one asks first.
+    const unsavedRecording = selected !== null && !(selected instanceof File) && selected !== savedTake;
+    if (unsavedRecording) {
+      setPendingFile(file);
+      setConfirming("replace");
+      return;
+    }
+    acceptFile(file);
+  }
+
+  function acceptFile(file: File) {
+    setError(null);
+    // selectAudio releases the previous preview only now, once the new file is accepted.
     selectAudio(file, file.name);
+  }
+
+  function closeConfirmation() {
+    setConfirming(null);
+    setPendingFile(null);
+  }
+
+  function confirmReplace() {
+    const file = pendingFile;
+    closeConfirmation();
+    if (file) acceptFile(file);
   }
 
   function createRecorder(stream: MediaStream, mimeType?: string) {
@@ -879,10 +901,12 @@ export function RecorderUploader({
       )}
 
       {confirming && (
-        <dialog ref={confirmationDialogRef} onClose={() => setConfirming(null)} onCancel={() => setConfirming(null)} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
-          <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : "Record again?"}</h3>
+        <dialog ref={confirmationDialogRef} onClose={closeConfirmation} onCancel={closeConfirmation} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
+          <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : confirming === "replace" ? "Replace this recording?" : "Record again?"}</h3>
           <p id="confirm-take-description" className="mt-2 text-sm text-muted">
-            {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered." : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
+            {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered."
+              : confirming === "replace" ? `Your recording will be replaced by ${pendingFile?.name ?? "the chosen file"} and cannot be recovered.`
+              : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
           </p>
           {confirming === "record-again" && (
             <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
@@ -891,10 +915,12 @@ export function RecorderUploader({
             </label>
           )}
           <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button type="button" className={buttonClass("secondary")} onClick={() => setConfirming(null)}>Keep this take</button>
+            <button type="button" className={buttonClass("secondary")} onClick={closeConfirmation}>Keep this take</button>
             {confirming === "discard"
               ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
-              : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
+              : confirming === "replace"
+                ? <button type="button" className={buttonClass("accent")} onClick={confirmReplace}>Replace recording</button>
+                : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
           </div>
         </dialog>
       )}
