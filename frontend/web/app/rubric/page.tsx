@@ -9,7 +9,7 @@ export default function RubricPage() {
       <PageHeading
         crumb="HOW SCORING WORKS"
         title="The Rubric"
-        subtitle={`Each recording gets a score from 0 to 4 on three parts of delivery. Recordings need at least ${minimumSpeakingSeconds} seconds of speech to be scored.`}
+        subtitle={`Each recording gets a score from 0 to 4 on three parts of delivery. Recordings need at least ${minimumSpeakingSeconds} seconds of speaking time to be scored: the time from the first word to the last, minus pauses.`}
       />
 
       <div className="grid w-full gap-5 lg:grid-cols-3">

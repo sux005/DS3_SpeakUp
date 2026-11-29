@@ -39,3 +39,13 @@ export function formatDate(iso: string, withYear = false) {
 export function formatScore(score: number | null) {
   return score === null ? "Not scored" : `${score}/4`;
 }
+
+/**
+ * Detail for a link that matches no presentation or recording. With accounts
+ * (AWS mode) the data lives in the account, not in this browser.
+ */
+export function notFoundDetail(live: boolean) {
+  return live
+    ? "This link doesn’t match anything in your account. Check that you’re signed in to the right account."
+    : "Nothing saved in this browser matches this link.";
+}

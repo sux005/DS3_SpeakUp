@@ -42,9 +42,21 @@ describe("ProgressCharts", () => {
     expect(document.body.textContent).not.toMatch(/Score \d of 4/);
   });
 
-  it("labels the first-to-last-word span as speech, not as the recording length", () => {
+  it("shows speaking time, the duration the 60 s minimum counts, not the first-to-last-word span", () => {
+    // The fixture's span (duration_seconds) is 60 s and its speaking time 9 s.
     render(<ProgressCharts takes={[take("take1", 140)]} />);
-    expect(screen.getByText(/· 01:00 of speech$/)).toBeTruthy();
+    expect(screen.getByText(/· 00:09 speaking time$/)).toBeTruthy();
+    expect(screen.queryByText(/01:00/)).toBeNull();
+  });
+
+  it("does not contradict the 60 s minimum for a take that was too short to score", () => {
+    // Presentation Nov 28: 63.56 s from first to last word, 49.24 s of speaking time, not scored.
+    const take = unscored("take1", 128);
+    take.summary_metrics = { ...take.summary_metrics!, duration_seconds: 63.56, speaking_duration_seconds: 49.24 };
+    render(<ProgressCharts takes={[take]} />);
+    expect(screen.getByText(/· 00:49 speaking time$/)).toBeTruthy();
+    expect(screen.queryByText(/01:03/)).toBeNull();
+    expect(screen.getAllByText("Not scored")).toHaveLength(3);
   });
 
   it("says the only measured attempt wasn't scored in the short note", () => {
