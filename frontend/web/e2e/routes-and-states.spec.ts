@@ -74,7 +74,7 @@ test.describe("home and project route states", () => {
     await expect(page.getByRole("heading", { name: "Coverage project" })).toBeVisible();
     // One scored attempt: its values are summarised, and no one-point trend is drawn.
     await expect(page.getByRole("heading", { name: "Latest scored attempt" })).toBeVisible();
-    await expect(page.getByText("Trends appear here after a second scored attempt.")).toBeVisible();
+    await expect(page.getByText("Trends appear here after your next measured attempt.")).toBeVisible();
     await expect(page.getByText("Fixture processing error")).toBeVisible();
     await expect(page.getByRole("link", { name: "Review →" })).toHaveCount(2);
     await expect(page.getByRole("link", { name: "Status →" })).toHaveCount(1);
