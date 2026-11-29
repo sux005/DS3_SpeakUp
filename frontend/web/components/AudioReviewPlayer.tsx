@@ -31,6 +31,10 @@ type AudioReviewPlayerProps = {
   onLoadError?: () => void;
 };
 
+// play() also rejects when a pause or another seek interrupts it (AbortError).
+// Only a real refusal, such as the browser blocking autoplay, is worth reporting.
+const interrupted = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+
 function formatClock(seconds: number) {
   const safeSeconds = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
   const minutes = Math.floor(safeSeconds / 60);
@@ -114,9 +118,16 @@ export function AudioReviewPlayer({
       audio.removeEventListener("play", startPlaying);
       audio.removeEventListener("pause", stopPlaying);
       audio.removeEventListener("error", handleError);
-      audio.pause();
     };
   }, [audioUrl, durationSeconds, onTimeChange, onLoadError]);
+
+  // Stop playback only when the source changes or the player goes away. Pausing
+  // in the effect above also fired when an unrelated prop changed (such as the
+  // measured duration arriving), which cut off playback a moment after it began.
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => audio?.pause();
+  }, [audioUrl]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -124,8 +135,8 @@ export function AudioReviewPlayer({
     const seconds = Math.max(0, seekRequest.seconds);
     audio.currentTime = seconds;
     onTimeChange?.(seconds);
-    audio.play().then(() => setPlaying(true)).catch(() => {
-      setError("Playback was blocked. Press play again to retry.");
+    audio.play().then(() => setPlaying(true)).catch((playError) => {
+      if (!interrupted(playError)) setError("Playback was blocked. Press play again to retry.");
     });
   }, [seekRequest, audioUrl, onTimeChange, loadFailed]);
 
@@ -146,9 +157,9 @@ export function AudioReviewPlayer({
       try {
         await audio.play();
         setPlaying(true);
-      } catch {
+      } catch (playError) {
         setPlaying(false);
-        setError("Playback was blocked. Press play again to retry.");
+        if (!interrupted(playError)) setError("Playback was blocked. Press play again to retry.");
       }
     } else {
       audio.pause();
@@ -179,8 +190,8 @@ export function AudioReviewPlayer({
       seek(replayStart(moment));
       setSelected(moment);
       const audio = audioRef.current;
-      audio?.play().then(() => setPlaying(true)).catch(() => {
-        setError("Playback was blocked. Press play again to retry.");
+      audio?.play().then(() => setPlaying(true)).catch((playError) => {
+        if (!interrupted(playError)) setError("Playback was blocked. Press play again to retry.");
       });
     }
     onMomentSelect?.(moment);
