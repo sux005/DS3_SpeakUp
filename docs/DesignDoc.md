@@ -147,8 +147,10 @@ checks from `frontend/web/` with `npm run lint` and `npm run test:all`.
 
 1. Confirm the frontend's canonical HTTPS origin. Publish the updated API ZIP
    as a versioned deployment object, then review the `speakup-dev`
-   CloudFormation change set in `us-east-2`. Set `CorsAllowedOrigin` to the
-   exact origin. Preserve the deployed Bedrock mode, audio image digest, and
+   CloudFormation change set in `us-east-2`. Add the exact origin as
+   `AdditionalCorsAllowedOrigin` to keep `localhost` working, or set it as
+   `CorsAllowedOrigin` when Google callbacks must use the hosted site.
+   Preserve the deployed Bedrock mode, audio image digest, and
    other unchanged parameters. Include the Google client ID and Secrets
    Manager reference if enabling Google sign-in.
 2. Build the frontend with the API endpoint and Cognito outputs. For Google,
