@@ -187,3 +187,16 @@ def test_migrations_have_safe_defaults_and_production_alarm_guard():
     assert "CLEANUP_RETRY_SECONDS: '600'" in template
     assert "CLEANUP_RECHECK_SECONDS: '600'" in template
     assert "Production requires an alarm notification topic." in template
+
+
+def test_cors_allows_one_optional_second_exact_origin_and_callbacks_use_the_primary():
+    template = TEMPLATE.read_text(encoding="utf-8")
+    both = "[HasAdditionalCorsOrigin, [!Ref CorsAllowedOrigin, !Ref AdditionalCorsAllowedOrigin], [!Ref CorsAllowedOrigin]]"
+    assert f"AllowedOrigins: !If {both}" in template
+    assert f"AllowOrigins: !If {both}" in template
+    assert "[!Ref CorsAllowedOrigin]\n" not in template.replace(both, "")
+    assert "AllowedPattern: '^$|^https://[A-Za-z0-9.-]+(:[0-9]+)?$|^http://localhost:3000$'" in template
+    assert "!Not [!Equals [!Ref AdditionalCorsAllowedOrigin, http://localhost:3000]]" in template
+    assert "CallbackURLs: !If [HasGoogleSignIn, [!Sub '${CorsAllowedOrigin}/auth/callback']" in template
+    assert "LogoutURLs: !If [HasGoogleSignIn, [!Sub '${CorsAllowedOrigin}/']" in template
+    assert "AdditionalCorsAllowedOrigin}/" not in template
