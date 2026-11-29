@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecorderUploader } from "@/components/RecorderUploader";
 import * as auth from "@/lib/auth";
 import * as awsTranscription from "@/lib/live-transcription";
+import { hasUnsavedRecording } from "@/lib/unsaved-recording";
 
 type ResultHandler = (event: {
   resultIndex: number;
@@ -535,10 +536,13 @@ describe("RecorderUploader live transcript", () => {
     };
     expect(leave()).toBe(false);
 
+    expect(hasUnsavedRecording()).toBe(false);
     await beginRecording();
     expect(leave()).toBe(true);
+    expect(hasUnsavedRecording()).toBe(true);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
     expect(leave()).toBe(true);
+    expect(hasUnsavedRecording()).toBe(true);
 
     const link = screen.getByRole("link", { name: "Rubric" });
     expect(fireEvent.click(link)).toBe(false);
@@ -561,6 +565,7 @@ describe("RecorderUploader live transcript", () => {
     expect(event.defaultPrevented).toBe(false);
     expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+    expect(hasUnsavedRecording()).toBe(false);
   });
 
   it("keeps warning after a failed submission, because the take is still unsaved", async () => {
