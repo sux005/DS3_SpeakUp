@@ -147,6 +147,13 @@ export function RecorderUploader({
   // A chosen file's length, once the preview has read it; never estimated.
   const [fileSeconds, setFileSeconds] = useState<number | null>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
+  // Keyboard focus. Stop, Discard and the dialogs remove the control that had
+  // focus, which would drop it to the page; these say where it goes instead.
+  const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogTriggerRef = useRef<HTMLElement | null>(null);
+  const dialogOpenRef = useRef(false);
+  const pendingFocusRef = useRef<"submit" | "record" | "trigger" | null>(null);
   const [recording, setRecording] = useState(false);
   const [paused, setPaused] = useState(false);
   const [preparing, setPreparing] = useState(false);
@@ -436,6 +443,7 @@ export function RecorderUploader({
     setSelected(audio);
     setFilename(name);
     setFileSeconds(null);
+    pendingFocusRef.current = "submit";
     if (!keepTranscript) setElapsed(0);
   }
 
@@ -462,7 +470,7 @@ export function RecorderUploader({
     const unsavedRecording = selected !== null && !(selected instanceof File) && selected !== savedTake;
     if (unsavedRecording) {
       setPendingFile(file);
-      setConfirming("replace");
+      openConfirmation("replace");
       return;
     }
     acceptFile(file);
@@ -474,14 +482,34 @@ export function RecorderUploader({
     selectAudio(file, file.name);
   }
 
+  function openConfirmation(kind: "record-again" | "discard" | "replace") {
+    dialogTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogOpenRef.current = true;
+    setConfirming(kind);
+  }
+
+  // Keep this take, Escape or closing the dialog: nothing changes, and focus
+  // goes back to whatever opened it. The dialog's own close event can arrive
+  // after a confirmed choice, so it only counts while the dialog is open.
   function closeConfirmation() {
+    if (!dialogOpenRef.current) return;
+    dialogOpenRef.current = false;
+    setConfirming(null);
+    setPendingFile(null);
+    pendingFocusRef.current = "trigger";
+  }
+
+  // A confirmed choice: close the dialog without restoring focus to its trigger.
+  function endConfirmation() {
+    dialogOpenRef.current = false;
+    dialogTriggerRef.current = null;
     setConfirming(null);
     setPendingFile(null);
   }
 
   function confirmReplace() {
     const file = pendingFile;
-    closeConfirmation();
+    endConfirmation();
     if (file) acceptFile(file);
   }
 
@@ -714,12 +742,13 @@ export function RecorderUploader({
   function requestRecordAgain() {
     try {
       if (window.localStorage.getItem(SKIP_RECORD_AGAIN_CONFIRMATION) === "true") {
+        pendingFocusRef.current = "record";
         void startRecording();
         return;
       }
     } catch { /* Recording still works when browser storage is unavailable. */ }
     setDoNotShowAgain(false);
-    setConfirming("record-again");
+    openConfirmation("record-again");
   }
 
   function confirmNewRecording() {
@@ -727,20 +756,26 @@ export function RecorderUploader({
       try { window.localStorage.setItem(SKIP_RECORD_AGAIN_CONFIRMATION, "true"); }
       catch { /* Keep the current choice for this attempt. */ }
     }
-    setConfirming(null);
+    endConfirmation();
+    pendingFocusRef.current = "record";
     void startRecording();
   }
 
   // A recorded take exists only in this tab, so discarding it asks first.
   // A chosen file is still on the person's device, so it goes straight away.
   function requestDiscard() {
-    if (selected instanceof File) clearSelection();
-    else setConfirming("discard");
+    if (selected instanceof File) {
+      clearSelection();
+      pendingFocusRef.current = "record";
+    } else {
+      openConfirmation("discard");
+    }
   }
 
   function confirmDiscard() {
-    setConfirming(null);
+    endConfirmation();
     clearSelection();
+    pendingFocusRef.current = "record";
   }
 
   function clearSelection() {
@@ -802,6 +837,20 @@ export function RecorderUploader({
       document.removeEventListener("click", followLink, true);
     };
   }, [unsavedTake]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    const target = pending === "submit" ? submitButtonRef.current : pending === "record" ? recordButtonRef.current : dialogTriggerRef.current;
+    if (pending === "trigger" && !target?.isConnected) {
+      pendingFocusRef.current = null;
+      return;
+    }
+    if (!target || (target instanceof HTMLButtonElement && target.disabled)) return;
+    pendingFocusRef.current = null;
+    if (pending === "trigger") dialogTriggerRef.current = null;
+    target.focus({ preventScroll: true });
+  });
 
   // After Stop, or after choosing a file, bring the preview and submit button into view.
   useEffect(() => {
@@ -873,7 +922,7 @@ export function RecorderUploader({
           these move below the preview as secondary actions. */}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
-          <button type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
+          <button ref={recordButtonRef} type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
             {preparing ? "Opening microphone…" : recording ? "■ Stop recording" : countdown !== null ? "Cancel countdown" : "● Record audio"}
           </button>
           {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? "▶ Resume recording" : "Ⅱ Pause recording"}</button>}
@@ -962,7 +1011,7 @@ export function RecorderUploader({
           }} />}
           {readyLayout && <p className={hint}>{live ? "Submitting sends this recording to SpeakUp for a transcript, scores and coaching." : "Demo only. Nothing is sent to AWS."}</p>}
           <div className="flex flex-wrap gap-3">
-            <button type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
+            <button ref={submitButtonRef} type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
               {submitting ? "Saving…" : submitLabel}
             </button>
           </div>
