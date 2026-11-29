@@ -22,6 +22,9 @@ const FALLBACK_TRACK_WIDTH = 640;
 type AudioReviewPlayerProps = {
   audioUrl?: string;
   seekRequest?: { seconds: number };
+  // The analysis's first-to-last-word span. It only lays out the markers until
+  // the audio reports its own length; it is never shown as, or used as, the
+  // file's length, which is usually longer.
   durationSeconds?: number;
   moments: ReviewMoment[];
   onTimeChange?: (seconds: number) => void;
@@ -29,6 +32,9 @@ type AudioReviewPlayerProps = {
   // Called when the audio file can't be loaded, so the page can stop offering
   // transcript seeking too.
   onLoadError?: () => void;
+  // What to say while there is no audio to play. The default fits local sample
+  // data; signed-in pages say whether the audio is loading or failed.
+  unavailableMessage?: string;
 };
 
 // play() also rejects when a pause or another seek interrupts it (AbortError).
@@ -50,11 +56,13 @@ export function AudioReviewPlayer({
   onTimeChange,
   onMomentSelect,
   onLoadError,
+  unavailableMessage = "Audio preview unavailable in demo data.",
 }: AudioReviewPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(durationSeconds);
+  // The audio's own length, once the element reports a finite one; null until then.
+  const [duration, setDuration] = useState<number | null>(null);
   const [error, setError] = useState<string>();
   const [loadFailed, setLoadFailed] = useState(false);
   // The moment last chosen from the timeline or the step buttons.
@@ -88,7 +96,7 @@ export function AudioReviewPlayer({
     const startPlaying = () => setPlaying(true);
     const resetForNewSource = () => {
       setCurrentTime(0);
-      setDuration(durationSeconds);
+      setDuration(null);
       setPlaying(false);
       setError(undefined);
       setLoadFailed(false);
@@ -119,7 +127,7 @@ export function AudioReviewPlayer({
       audio.removeEventListener("pause", stopPlaying);
       audio.removeEventListener("error", handleError);
     };
-  }, [audioUrl, durationSeconds, onTimeChange, onLoadError]);
+  }, [audioUrl, onTimeChange, onLoadError]);
 
   // Stop playback only when the source changes or the player goes away. Pausing
   // in the effect above also fired when an unrelated prop changed (such as the
@@ -143,7 +151,8 @@ export function AudioReviewPlayer({
   const seek = (seconds: number) => {
     const audio = audioRef.current;
     if (!audio || !audioUrl) return;
-    const nextTime = Math.min(Math.max(seconds, 0), duration || seconds);
+    // Without a known length, let the browser limit the seek rather than guessing an end.
+    const nextTime = duration === null ? Math.max(seconds, 0) : Math.min(Math.max(seconds, 0), duration);
     audio.currentTime = nextTime;
     setCurrentTime(nextTime);
     onTimeChange?.(nextTime);
@@ -168,10 +177,10 @@ export function AudioReviewPlayer({
   };
 
   const unavailable = !audioUrl || loadFailed;
-  const max = Math.max(duration, 0);
+  const max = duration ?? 0;
   // Without a known length (no audio yet), size the timeline to the last moment
   // so coaching moments stay selectable.
-  const timelineLength = max > 0 ? max : Math.max(0, ...moments.map((moment) => moment.end ?? moment.at)) + 1;
+  const timelineLength = max > 0 ? max : Math.max(durationSeconds, ...moments.map((moment) => (moment.end ?? moment.at) + 1));
   const clusters = useMemo(
     () => clusterMoments(moments, timelineLength, trackWidth || FALLBACK_TRACK_WIDTH),
     [moments, timelineLength, trackWidth],
@@ -221,9 +230,9 @@ export function AudioReviewPlayer({
           {playing ? "Pause" : "Play"}
         </button>
         <span className="font-mono text-sm text-mint" aria-live="polite">
-          {formatClock(currentTime)} / {formatClock(max)}
+          {formatClock(currentTime)} / {duration === null ? "--:--" : formatClock(duration)}
         </span>
-        {unavailable && <span className="text-sm text-mint">Audio preview unavailable in demo data.</span>}
+        {unavailable && !loadFailed && <span className="text-sm text-mint">{unavailableMessage}</span>}
       </div>
       <div className="flex flex-col gap-1">
         {/* Inset by half the slider thumb so markers line up with thumb positions. */}
