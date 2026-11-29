@@ -23,6 +23,10 @@ describe("AudioReviewPlayer edge cases", () => {
     view.rerender(<AudioReviewPlayer audioUrl="blob:second" durationSeconds={4} moments={[]} />);
     const nextAudio = document.querySelector("audio")!;
     fireEvent(nextAudio, new Event("loadstart"));
+    // The new file's length is unknown until it loads; the speech span is not shown in its place.
+    expect(screen.getByText("00:00 / --:--")).toBeTruthy();
+    Object.defineProperty(nextAudio, "duration", { configurable: true, value: 4 });
+    fireEvent(nextAudio, new Event("loadedmetadata"));
     expect(screen.getByText("00:00 / 00:04")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Play recording" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();

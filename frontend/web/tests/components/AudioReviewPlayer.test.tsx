@@ -25,6 +25,47 @@ describe("AudioReviewPlayer", () => {
     expect((screen.getByRole("button", { name: /Try a pause/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  describe("before the audio reports its own length", () => {
+    // durationSeconds is the first-to-last-word span from the analysis, not the file's length.
+    it("does not show the speech span as the total or cap seeking at it", () => {
+      render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={104.75} moments={[{ id: "late", at: 106, label: "Late moment" }]} />);
+      const audio = document.querySelector("audio")!;
+      expect(screen.getByText("00:00 / --:--")).toBeTruthy();
+      expect(screen.queryByText(/01:44/)).toBeNull();
+      expect((screen.getByRole("slider", { name: "Recording position" }) as HTMLInputElement).disabled).toBe(true);
+
+      // A moment after the last word is still reachable; the browser, not the span, limits the seek.
+      fireEvent.click(screen.getByRole("button", { name: /Late moment/ }));
+      expect(audio.currentTime).toBeGreaterThan(104.75);
+    });
+
+    it("uses the audio's own finite length once known, and ignores an unknown one", () => {
+      render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={104.75} moments={[]} />);
+      const audio = document.querySelector("audio")!;
+      Object.defineProperty(audio, "duration", { configurable: true, value: Number.POSITIVE_INFINITY });
+      fireEvent(audio, new Event("durationchange"));
+      expect(screen.getByText("00:00 / --:--")).toBeTruthy();
+
+      Object.defineProperty(audio, "duration", { configurable: true, value: 109.08 });
+      fireEvent(audio, new Event("loadedmetadata"));
+      expect(screen.getByText("00:00 / 01:49")).toBeTruthy();
+      const slider = screen.getByRole("slider", { name: "Recording position" }) as HTMLInputElement;
+      expect(slider.disabled).toBe(false);
+      expect(slider.max).toBe("109.08");
+    });
+
+    it("forgets the previous file's length when the source changes", () => {
+      const view = render(<AudioReviewPlayer audioUrl="blob:first" moments={[]} />);
+      const audio = document.querySelector("audio")!;
+      Object.defineProperty(audio, "duration", { configurable: true, value: 30 });
+      fireEvent(audio, new Event("loadedmetadata"));
+      expect(screen.getByText("00:00 / 00:30")).toBeTruthy();
+      view.rerender(<AudioReviewPlayer audioUrl="blob:second" moments={[]} />);
+      fireEvent(audio, new Event("loadstart"));
+      expect(screen.getByText("00:00 / --:--")).toBeTruthy();
+    });
+  });
+
   it("keeps playing when a later prop, such as the measured duration, arrives", async () => {
     const pause = HTMLMediaElement.prototype.pause as ReturnType<typeof vi.fn>;
     const view = render(<AudioReviewPlayer audioUrl="blob:audio" moments={[]} onTimeChange={vi.fn()} />);
@@ -56,10 +97,24 @@ describe("AudioReviewPlayer", () => {
     expect(screen.queryByText(/Playback was blocked/)).toBeNull();
   });
 
+  it("shows the page's message while there is no audio, and only the error once loading fails", async () => {
+    const view = render(<AudioReviewPlayer moments={[]} unavailableMessage="Loading audio…" />);
+    expect(screen.getByText("Loading audio…")).toBeTruthy();
+    expect(screen.queryByText(/demo data/)).toBeNull();
+    view.unmount();
+
+    render(<AudioReviewPlayer audioUrl="blob:audio" moments={[]} />);
+    fireEvent(document.querySelector("audio")!, new Event("error"));
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be loaded");
+    expect(screen.queryByText(/demo data/)).toBeNull();
+  });
+
   it("plays, pauses, reports time, and stops when the media ends", async () => {
     const onTimeChange = vi.fn();
     render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={12} moments={[]} onTimeChange={onTimeChange} />);
     const audio = document.querySelector("audio")!;
+    Object.defineProperty(audio, "duration", { configurable: true, value: 12 });
+    fireEvent(audio, new Event("loadedmetadata"));
 
     fireEvent.click(screen.getByRole("button", { name: "Play recording" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Pause recording" })).toBeTruthy());
@@ -85,6 +140,8 @@ describe("AudioReviewPlayer", () => {
       />,
     );
     const audio = document.querySelector("audio")!;
+    Object.defineProperty(audio, "duration", { configurable: true, value: 10 });
+    fireEvent(audio, new Event("loadedmetadata"));
     Object.defineProperty(audio, "currentTime", { configurable: true, writable: true, value: 0 });
     const slider = screen.getByRole("slider", { name: "Recording position" });
     fireEvent.change(slider, { target: { value: "99" } });
