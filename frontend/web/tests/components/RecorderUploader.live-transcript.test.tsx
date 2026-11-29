@@ -734,6 +734,24 @@ describe("RecorderUploader live transcript", () => {
       expect(document.activeElement).toBe(screen.getByLabelText("↑ Replace audio"));
     });
 
+    it("starts each confirmation dialog on the safe Keep this take button", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      expect(screen.getByRole("dialog", { name: "Record again?" })).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+
+      await press(screen.getByRole("button", { name: "Discard" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard" }));
+
+      const input = screen.getByLabelText("↑ Replace audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+    });
+
     it("moves to the record button after a confirmed Discard", async () => {
       await recordTake();
       await press(screen.getByRole("button", { name: "Discard" }));

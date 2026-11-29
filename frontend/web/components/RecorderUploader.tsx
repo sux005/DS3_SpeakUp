@@ -152,6 +152,7 @@ export function RecorderUploader({
   const recordButtonRef = useRef<HTMLButtonElement>(null);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
   const dialogTriggerRef = useRef<HTMLElement | null>(null);
+  const keepTakeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogOpenRef = useRef(false);
   const pendingFocusRef = useRef<"submit" | "record" | "trigger" | null>(null);
   const [recording, setRecording] = useState(false);
@@ -212,6 +213,9 @@ export function RecorderUploader({
     const dialog = confirmationDialogRef.current;
     if (!confirming || !dialog) return;
     dialog.showModal();
+    // Start on the safe choice. showModal() would otherwise focus the first
+    // control, which in Record again is the checkbox beside the destructive button.
+    keepTakeButtonRef.current?.focus();
     return () => { if (dialog.open) dialog.close(); };
   }, [confirming]);
 
@@ -964,7 +968,7 @@ export function RecorderUploader({
             </label>
           )}
           <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button type="button" className={buttonClass("secondary")} onClick={closeConfirmation}>Keep this take</button>
+            <button ref={keepTakeButtonRef} type="button" className={buttonClass("secondary")} onClick={closeConfirmation}>Keep this take</button>
             {confirming === "discard"
               ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
               : confirming === "replace"
