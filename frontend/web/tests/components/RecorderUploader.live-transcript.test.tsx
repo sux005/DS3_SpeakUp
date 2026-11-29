@@ -553,7 +553,7 @@ describe("RecorderUploader live transcript", () => {
 
   it("stops warning once the recording has been submitted", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const onSubmit = vi.fn().mockResolvedValue("saved");
     render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} /></>);
     await beginRecording();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
@@ -565,6 +565,30 @@ describe("RecorderUploader live transcript", () => {
     expect(event.defaultPrevented).toBe(false);
     expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(true);
     expect(confirm).not.toHaveBeenCalled();
+    expect(hasUnsavedRecording()).toBe(false);
+  });
+
+  it("keeps the take and the warning when the submission is cancelled, such as closing sign-in", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const onSubmit = vi.fn().mockResolvedValue("cancelled");
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} /></>);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+    expect(hasUnsavedRecording()).toBe(true);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(false);
+    expect(confirm).toHaveBeenCalled();
+
+    // Submitting again after backing out still works, and a confirmed save ends the warning.
+    onSubmit.mockResolvedValue("saved");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(onSubmit).toHaveBeenCalledTimes(2);
     expect(hasUnsavedRecording()).toBe(false);
   });
 

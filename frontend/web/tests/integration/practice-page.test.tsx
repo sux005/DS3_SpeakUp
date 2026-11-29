@@ -139,7 +139,7 @@ describe("2-minute practice page", () => {
     await settle();
     expect(settled).toBe(false);
     act(() => harness.auth.openSignIn.mock.calls[0][0]());
-    await expect(harness.recorder.lastSubmit).resolves.toBeUndefined();
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
     expect(harness.router.push).toHaveBeenCalledWith("/recordings/practice-recording/analyzing");
   });
 
@@ -161,13 +161,13 @@ describe("2-minute practice page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
     await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
     fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
-    await expect(harness.recorder.lastSubmit).resolves.toBeUndefined();
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
     expect(harness.store.createProject).toHaveBeenCalledTimes(1);
     expect(harness.store.createRecording).toHaveBeenCalledTimes(2);
     expect(harness.store.createRecording).toHaveBeenLastCalledWith("practice-project", expect.any(Blob), "take.webm");
   });
 
-  it("ends the pending submission without saving when sign-in is closed", async () => {
+  it("reports a cancelled submission, not a saved one, when sign-in is closed", async () => {
     harness.auth.configured = true;
     const { rerender } = render(<PracticePage />);
     await settle();
@@ -176,8 +176,19 @@ describe("2-minute practice page", () => {
     rerender(<PracticePage />);
     harness.auth.signInOpen = false;
     rerender(<PracticePage />);
-    await expect(harness.recorder.lastSubmit).resolves.toBeUndefined();
+    await expect(harness.recorder.lastSubmit).resolves.toBe("cancelled");
     expect(harness.store.createProject).not.toHaveBeenCalled();
+    expect(harness.router.push).not.toHaveBeenCalled();
+  });
+
+  it("reports a signed-in save as saved", async () => {
+    harness.auth.configured = true;
+    harness.auth.user = { sub: "u1", email: "a@b.co" };
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
+    expect(harness.auth.openSignIn).not.toHaveBeenCalled();
   });
 
   it("waits for the store to load", () => {

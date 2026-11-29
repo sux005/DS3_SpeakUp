@@ -56,7 +56,7 @@ export default function Home() {
   }
 
   async function startPresentation(audio: Blob, filename: string) {
-    // Throwing keeps the take in the recorder; returning would count as saved.
+    // Throwing keeps the take in the recorder; only "saved" counts as saved.
     if (!ready) throw new Error("Your presentations are still loading. Try again in a moment.");
     const name = title.trim() || `Presentation ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date())}`;
     let projectId = pendingProject.current?.name === name ? pendingProject.current.id : undefined;
@@ -66,6 +66,7 @@ export default function Home() {
     }
     const recordingId = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${recordingId}/analyzing`);
+    return "saved" as const;
   }
 
   // Most recently worked-on presentation first: by its latest attempt, else by when it was created.
