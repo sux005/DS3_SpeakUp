@@ -1,4 +1,5 @@
 import { formatClock, formatDate, formatTake } from "@/lib/recordings";
+import { hasRubricScores, rubricScore } from "@/lib/scores";
 import { compareToTarget, metricDisplay, targetText, trim } from "@/lib/targets";
 import type { Take } from "@/lib/types";
 
@@ -61,38 +62,43 @@ function Plot({ values, labels, band }: { values: number[]; labels: string[]; ba
 }
 
 /**
- * Practice history for a presentation.
- * - Two or more scored attempts: one trend chart per metric.
+ * Practice history for a presentation, from attempts that have measurements.
+ * Measured attempts can still be unscored (too little speech); their values are
+ * shown and their scores read "Not scored", never 0.
+ * - Two or more measured attempts: one trend chart per metric.
  * - Exactly one: that attempt's value, score and distance from target. A single
  *   point is not a trend, so no chart is drawn. Pass `single="note"` where the
  *   values are already on the page and only the explanation is wanted.
  * - None: nothing.
  */
 export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; single?: "summary" | "note" }) {
-  const scored = takes.filter((t) => t.summary_metrics);
-  if (scored.length === 0) return null;
+  const measured = takes.filter((t) => t.summary_metrics);
+  if (measured.length === 0) return null;
 
-  if (scored.length === 1) {
-    const [take] = scored;
+  if (measured.length === 1) {
+    const [take] = measured;
     const metrics = take.summary_metrics!;
+    const scored = hasRubricScores(metrics);
     if (single === "note") {
       return (
         <section className="flex w-full flex-col gap-1.5">
           <h2 className="font-display text-2xl font-bold text-ink">Your practice, over time.</h2>
-          <p className="text-muted">This is the only scored attempt so far. Record another one to compare them here.</p>
+          <p className="text-muted">
+            {scored ? "This is the only scored attempt so far." : "This is the only measured attempt so far, and it wasn’t scored."} Record another one to compare them here.
+          </p>
         </section>
       );
     }
     return (
       <section className="flex w-full flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <h2 className="font-display text-2xl font-bold text-ink">Latest scored attempt</h2>
+          <h2 className="font-display text-2xl font-bold text-ink">{scored ? "Latest scored attempt" : "Latest attempt, not scored"}</h2>
           <p className="text-[15px] text-muted">{formatTake(take.take)} · {formatDate(take.created_at)} · {formatClock(metrics.duration_seconds)}</p>
         </div>
         <div className="grid w-full gap-x-8 gap-y-7 md:grid-cols-3">
           {charts.map((chart) => {
             const value = chart.value(metrics);
-            const score = metrics.rubric_scores[chart.key];
+            const score = rubricScore(metrics, chart.key);
             return (
               <div key={chart.key} className="flex flex-col gap-2.5">
                 <h3 className="text-[17px] font-bold text-ink">{chart.title}</h3>
@@ -110,7 +116,7 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
             );
           })}
         </div>
-        <p className="text-[15px] text-muted">Trends appear here after a second scored attempt.</p>
+        <p className="text-[15px] text-muted">Trends appear here after your next measured attempt.</p>
       </section>
     );
   }
@@ -120,15 +126,15 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
       <h2 className="font-display text-2xl font-bold text-ink">Your practice, over time.</h2>
       <div className="grid w-full gap-x-8 gap-y-7 md:grid-cols-3">
         {charts.map((chart) => {
-          const values = scored.map((t) => chart.value(t.summary_metrics!));
+          const values = measured.map((t) => chart.value(t.summary_metrics!));
           return (
             <div key={chart.key} className="flex flex-col gap-2">
               <h3 className="text-[17px] font-bold text-ink">{chart.title}</h3>
               <p className="text-sm text-muted">{chart.unit} · shaded band is the target</p>
-              <Plot values={values} labels={scored.map((t) => `T${t.take}`)} band={chart.band} />
+              <Plot values={values} labels={measured.map((t) => `T${t.take}`)} band={chart.band} />
               <p className="flex flex-wrap gap-x-5 text-sm text-ink">
-                {scored.map((t, i) => {
-                  const score = t.summary_metrics!.rubric_scores[chart.key];
+                {measured.map((t, i) => {
+                  const score = rubricScore(t.summary_metrics!, chart.key);
                   return (
                     <span key={t.recording_id}>
                       {formatTake(t.take)} · {values[i]} · <span className="font-semibold">{score === null ? "Not scored" : `Score ${score} of 4`}</span>

@@ -8,6 +8,7 @@
 
 import { pauseReplayStart, type MomentKind } from "@/lib/markers";
 import { trustedOverview } from "@/lib/coaching-check";
+import { rubricScore } from "@/lib/scores";
 import { minimumSpeakingSeconds, rubric, type RubricMetric } from "@/lib/rubric";
 import { compareToTarget, metricDisplay, targetText } from "@/lib/targets";
 import { wordTimes } from "@/lib/transcript";
@@ -45,7 +46,7 @@ type Scored = { metric: RubricMetric; score: number };
 
 export function scoredMetrics(metrics: AnalysisMetrics): Scored[] {
   return rubric
-    .map((metric) => ({ metric, score: metrics.rubric_scores[metric.key] }))
+    .map((metric) => ({ metric, score: rubricScore(metrics, metric.key) }))
     .filter((entry): entry is Scored => entry.score !== null);
 }
 

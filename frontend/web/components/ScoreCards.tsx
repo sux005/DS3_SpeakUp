@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 import { RubricScore } from "@/components/RubricScore";
 import { minimumSpeakingSeconds, rubric, type MetricKey, type RubricMetric } from "@/lib/rubric";
 import { trustedCoaching } from "@/lib/coaching-check";
+import { rubricScore } from "@/lib/scores";
 import { compareToTarget, metricDisplay, targetText } from "@/lib/targets";
 import type { AnalysisMetrics, FeedbackCategory } from "@/lib/types";
 
@@ -44,7 +45,7 @@ function details(metric: MetricKey, metrics: AnalysisMetrics): string[] {
 function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metrics: AnalysisMetrics; coaching?: FeedbackCategory }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const score = metrics.rubric_scores[metric.key];
+  const score = rubricScore(metrics, metric.key);
   const display = metricDisplay(metric.key);
   const value = display.value(metrics);
   const [count, ...moreCounts] = details(metric.key, metrics);

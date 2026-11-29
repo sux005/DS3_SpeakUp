@@ -6,6 +6,7 @@
 // is not shown. This applies to feedback already saved as well as new feedback.
 
 import type { MetricKey } from "@/lib/rubric";
+import { rubricScore } from "@/lib/scores";
 import { metricDisplay } from "@/lib/targets";
 import type { FeedbackCategory, SummaryMetrics } from "@/lib/types";
 
@@ -37,7 +38,7 @@ function paceDirectionWrong(wordsPerMinute: number, text: string) {
 export function coachingProblems(key: MetricKey, metrics: SummaryMetrics, text: string): CoachingProblem[] {
   const problems = new Set<CoachingProblem>();
   const value = metricDisplay(key).value(metrics);
-  const score = metrics.rubric_scores[key];
+  const score = rubricScore(metrics, key);
 
   for (const match of text.matchAll(SCORE_CLAIM)) {
     if (isGoal(text, match.index)) continue;
@@ -82,7 +83,8 @@ const ABOUT_PACE = /\b(?:speed|pace|pacing|rate|wpm|speaking speed)\b/i;
 
 /** The overview without the sentences that contradict the measured pace, filler or pause score. */
 export function trustedOverview(metrics: SummaryMetrics, overview: string) {
-  const { filler_words: fillerScore, pauses_inside_sentences: pauseScore } = metrics.rubric_scores;
+  const fillerScore = rubricScore(metrics, "filler_words");
+  const pauseScore = rubricScore(metrics, "pauses_inside_sentences");
   // Each sentence keeps the spacing after it, so Markdown line breaks survive.
   const sentences = overview.match(/[^.!?]+(?:[.!?]+|$)\s*/g) ?? [overview];
   const kept = sentences.filter((sentence) => {

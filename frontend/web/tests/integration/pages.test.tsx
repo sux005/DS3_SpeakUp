@@ -118,6 +118,16 @@ describe("home and project routes", () => {
     else expect(screen.queryByRole("link", { name: /Review|View status/ })).toBeNull();
   });
 
+  it.each([
+    ["scored", { rubric_status: "scored" as const }, "Take 01 is scored"],
+    ["too short", { rubric_status: "insufficient_speech" as const, rubric_scores: { speaking_rate: null, filler_words: null, pauses_inside_sentences: null } }, "Take 01 is too short to score"],
+    ["measured without scores", { rubric_scores: { speaking_rate: null, filler_words: null, pauses_inside_sentences: null } }, "Take 01 is measured, not scored"],
+  ])("labels a %s latest attempt from its rubric scores, not just its measurements", (_name, metrics, note) => {
+    harness.store.recordings = [{ ...recording("recording-1", "COMPLETE"), summary_metrics: summaryMetrics(metrics) }];
+    render(<Home />);
+    expect(screen.getByText(note)).toBeTruthy();
+  });
+
   it("counts one attempt in the singular and links to a scored review only when one exists", () => {
     render(<Home />);
     expect(screen.getByText("1 attempt")).toBeTruthy();
