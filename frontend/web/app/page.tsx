@@ -13,6 +13,7 @@ import { useAuth, useRequireSignIn } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
 import { formatDate, formatTake, getTakes } from "@/lib/recordings";
+import { hasRubricScores } from "@/lib/scores";
 import { UNSAVED_RECORDING_WARNING } from "@/lib/unsaved-recording";
 import type { Take } from "@/lib/types";
 
@@ -20,7 +21,12 @@ import type { Take } from "@/lib/types";
 function latestAttempt(take: Take) {
   const label = formatTake(take.take);
   if (take.status === "COMPLETE") {
-    return { note: take.summary_metrics ? `${label} is scored` : `${label} is recorded`, href: `/recordings/${take.recording_id}`, action: `Review ${label.toLowerCase()}` };
+    // Measurements alone are not scores: a take with too little speech is measured but unscored.
+    const note = hasRubricScores(take.summary_metrics) ? `${label} is scored`
+      : take.summary_metrics?.rubric_status === "insufficient_speech" ? `${label} is too short to score`
+      : take.summary_metrics ? `${label} is measured, not scored`
+      : `${label} is recorded`;
+    return { note, href: `/recordings/${take.recording_id}`, action: `Review ${label.toLowerCase()}` };
   }
   if (take.status === "FAILED") return { note: `${label} failed` };
   if (take.status === "DELETED" || take.status === "PURGE_PENDING") return { note: `${label} was removed` };

@@ -65,7 +65,8 @@ function ProjectContent() {
 
   const takes = getTakes(recordings, projectId);
   const example = projectId === EXAMPLE_PROJECT_ID;
-  const hasScores = takes.some((take) => take.summary_metrics);
+  // Charts show measurements; ProgressCharts labels which attempts were actually scored.
+  const hasMeasurements = takes.some((take) => take.summary_metrics);
 
   return (
     <PageShell>
@@ -82,7 +83,7 @@ function ProjectContent() {
 
       {/* Scores and attempts share one surface: they are the same workspace. */}
       <div className="w-full overflow-hidden rounded-2xl border-2 border-line bg-card">
-        {hasScores && !example && (
+        {hasMeasurements && !example && (
           <div className="border-b-2 border-line p-5 md:p-7">
             <ProgressCharts takes={takes} />
           </div>
@@ -119,7 +120,7 @@ function ProjectContent() {
       </div>
 
       <p className="text-sm text-muted">
-        Units: WPM / fillers per 100 words / pauses per speaking-minute.{hasScores && " Shading marks the target range for a score of 4."}
+        Units: WPM / fillers per 100 words / pauses per speaking-minute.{hasMeasurements && " Shading marks the target range for a score of 4."}
       </p>
     </PageShell>
   );
