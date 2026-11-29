@@ -252,6 +252,9 @@ describe("home and project routes", () => {
     expect(screen.getAllByText("Review →").map((node) => node.getAttribute("href"))).toEqual(["/recordings/local-complete", "/recordings/complete"]);
     expect(screen.getByText("Status →").getAttribute("href")).toBe("/recordings/processing/analyzing");
     expect(screen.getByTestId("charts").textContent).toContain("charts:4");
+    // The column shows the first-to-last-word span from the analysis, not the recording length.
+    expect(screen.getByText("Date / speech")).toBeTruthy();
+    expect(screen.getByText(/· 00:10 of speech$/)).toBeTruthy();
   });
 
   it("handles missing projects on project and new-attempt routes", () => {

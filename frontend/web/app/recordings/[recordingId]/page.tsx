@@ -100,7 +100,7 @@ function ResultsContent() {
           crumb={`${project.project_title.toUpperCase()} / ${takeLabel}`}
           crumbHref={`/projects/${take.project_id}`}
           title={example ? "Example review" : live || metrics ? "Your results" : "Your demo recording"}
-          subtitle={`${formatDate(take.created_at)}${metrics ? ` · ${formatClock(metrics.duration_seconds)}` : ""}${live ? "" : " · Local preview"}`}
+          subtitle={`${formatDate(take.created_at)}${metrics ? ` · ${formatClock(metrics.duration_seconds)} of speech` : ""}${live ? "" : " · Local preview"}`}
         />
         {!example && <ButtonLink variant={review ? "secondary" : "primary"} href={practiceHref}>Practice again →</ButtonLink>}
       </div>

@@ -93,7 +93,7 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
       <section className="flex w-full flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h2 className="font-display text-2xl font-bold text-ink">{scored ? "Latest scored attempt" : "Latest attempt, not scored"}</h2>
-          <p className="text-[15px] text-muted">{formatTake(take.take)} · {formatDate(take.created_at)} · {formatClock(metrics.duration_seconds)}</p>
+          <p className="text-[15px] text-muted">{formatTake(take.take)} · {formatDate(take.created_at)} · {formatClock(metrics.duration_seconds)} of speech</p>
         </div>
         <div className="grid w-full gap-x-8 gap-y-7 md:grid-cols-3">
           {charts.map((chart) => {
