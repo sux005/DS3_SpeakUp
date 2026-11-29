@@ -25,6 +25,37 @@ describe("AudioReviewPlayer", () => {
     expect((screen.getByRole("button", { name: /Try a pause/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("keeps playing when a later prop, such as the measured duration, arrives", async () => {
+    const pause = HTMLMediaElement.prototype.pause as ReturnType<typeof vi.fn>;
+    const view = render(<AudioReviewPlayer audioUrl="blob:audio" moments={[]} onTimeChange={vi.fn()} />);
+    fireEvent(document.querySelector("audio")!, new Event("play"));
+    expect(screen.getByRole("button", { name: "Pause recording" })).toBeTruthy();
+    pause.mockClear();
+
+    view.rerender(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={22} moments={[]} onTimeChange={vi.fn()} />);
+    expect(pause).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Pause recording" })).toBeTruthy();
+  });
+
+  it("still pauses when the audio source changes or the player goes away", () => {
+    const pause = HTMLMediaElement.prototype.pause as ReturnType<typeof vi.fn>;
+    const view = render(<AudioReviewPlayer audioUrl="blob:first" durationSeconds={10} moments={[]} />);
+    pause.mockClear();
+    view.rerender(<AudioReviewPlayer audioUrl="blob:second" durationSeconds={10} moments={[]} />);
+    expect(pause).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(pause).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not call an interrupted play blocked", async () => {
+    Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: vi.fn().mockRejectedValue(new DOMException("The play() request was interrupted by a call to pause().", "AbortError")) });
+    render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={10} moments={[]} seekRequest={{ seconds: 3 }} />);
+    await waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/Playback was blocked/)).toBeNull();
+  });
+
   it("plays, pauses, reports time, and stops when the media ends", async () => {
     const onTimeChange = vi.fn();
     render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={12} moments={[]} onTimeChange={onTimeChange} />);
