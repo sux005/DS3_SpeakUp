@@ -187,6 +187,17 @@ describe("home and project routes", () => {
     confirm.mockRestore();
   });
 
+  it("makes the recent card's New attempt secondary while the new-presentation recorder is open", () => {
+    render(<Home />);
+    const newAttempt = () => within(screen.getByText("Pick up where you left off").closest("section")!).getByRole("link", { name: "+ New attempt" });
+    expect(newAttempt().className).toContain("bg-peach");
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    expect(newAttempt().className).toContain("bg-card");
+    expect(newAttempt().className).not.toContain("bg-peach");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(newAttempt().className).toContain("bg-peach");
+  });
+
   it("closes the empty form without asking", () => {
     const confirm = vi.spyOn(window, "confirm");
     render(<Home />);

@@ -188,7 +188,8 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                  <ButtonLink href={`/projects/${recent.project.project_id}/new`}>+ New attempt</ButtonLink>
+                  {/* While the new-presentation recorder is open, its submit is the one main action. */}
+                  <ButtonLink variant={creating ? "secondary" : "primary"} href={`/projects/${recent.project.project_id}/new`}>+ New attempt</ButtonLink>
                   <ButtonLink variant="secondary" href={`/projects/${recent.project.project_id}`}>Open presentation →</ButtonLink>
                 </div>
               </article>
