@@ -5,7 +5,7 @@ import { buttonClass } from "@/components/Button";
 import { useAuth } from "@/lib/auth";
 import { liveFeedback } from "@/lib/live-feedback";
 import { startLiveTranscription, type LiveTranscriptionController } from "@/lib/live-transcription";
-import { UNSAVED_RECORDING_WARNING } from "@/lib/unsaved-recording";
+import { UNSAVED_RECORDING_WARNING, holdUnsavedRecording } from "@/lib/unsaved-recording";
 
 export type RecorderStatus = "idle" | "countdown" | "recording" | "paused" | "ready";
 
@@ -732,6 +732,7 @@ export function RecorderUploader({
   // (The browser's Back button can't be intercepted by an App Router page.)
   useEffect(() => {
     if (!unsavedTake) return;
+    const release = holdUnsavedRecording();
     const beforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
@@ -750,6 +751,7 @@ export function RecorderUploader({
     // Capture runs before Next's Link handler, so a declined prompt stops client navigation too.
     document.addEventListener("click", followLink, true);
     return () => {
+      release();
       window.removeEventListener("beforeunload", beforeUnload);
       document.removeEventListener("click", followLink, true);
     };

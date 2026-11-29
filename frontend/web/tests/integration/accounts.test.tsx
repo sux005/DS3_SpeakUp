@@ -171,6 +171,25 @@ describe("account button and sign-in popup", () => {
     expect(auth.value.signOut).toHaveBeenCalled();
   });
 
+  it("asks before signing out while a recording hasn't been analyzed", async () => {
+    const { holdUnsavedRecording } = await import("@/lib/unsaved-recording");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    auth.value.user = { sub: "user-1", email: "pat@example.com" };
+    await renderButton();
+    const release = holdUnsavedRecording();
+    fireEvent.click(screen.getByRole("button", { name: "SIGN OUT" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Signing out"));
+    expect(auth.value.signOut).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "SIGN OUT" }));
+    expect(auth.value.signOut).toHaveBeenCalledTimes(1);
+    release();
+    confirm.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "SIGN OUT" }));
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it("signs in from the popup and shows neutral errors", async () => {
     auth.value.signInOpen = true;
     auth.value.signIn.mockRejectedValueOnce({ code: "NotAuthorizedException" }).mockResolvedValueOnce(undefined);
