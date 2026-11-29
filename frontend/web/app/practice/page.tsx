@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { MascotState } from "@/components/MascotState";
 import { PageHeading, PageShell } from "@/components/PageHeading";
-import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
+import { RecorderUploader, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
 import { useAuth } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { PRACTICE_PROMPTS, PRACTICE_SECONDS, nextPrompt, promptDescription, type PracticePrompt } from "@/lib/practice-prompts";
@@ -18,7 +18,7 @@ export default function PracticePage() {
   const { createProject, createRecording, limits, ready, error, live } = useAppStore();
   const { configured, user, openSignIn, signInOpen } = useAuth();
   // Ends a guest's pending submission if they close sign-in without signing in.
-  const endPendingSignIn = useRef<(() => void) | null>(null);
+  const endPendingSignIn = useRef<((result: SubmitResult) => void) | null>(null);
   // The warm-up presentation from a save that failed partway, so a retry reuses it.
   const savedProject = useRef<{ title: string; id: string } | null>(null);
   const [prompt, setPrompt] = useState<PracticePrompt>(PRACTICE_PROMPTS[0]);
@@ -41,15 +41,17 @@ export default function PracticePage() {
     }
     const recordingId = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${recordingId}/analyzing`);
+    return "saved" as const;
   }
 
   // Anyone can record. Saving needs an account when accounts are set up, so a guest
   // signs in first and the take they just recorded is saved right after. The
   // returned promise lasts until that save ends, so the recorder shows it saving,
   // and a failed save rejects it, leaving the take in the recorder to retry.
-  async function submit(audio: Blob, filename: string) {
+  // Closing sign-in reports "cancelled", so the take stays protected.
+  async function submit(audio: Blob, filename: string): Promise<SubmitResult> {
     if (configured && !user) {
-      return new Promise<void>((resolve, reject) => {
+      return new Promise<SubmitResult>((resolve, reject) => {
         endPendingSignIn.current = resolve;
         openSignIn(() => {
           endPendingSignIn.current = null;
@@ -57,14 +59,14 @@ export default function PracticePage() {
         });
       });
     }
-    await save(audio, filename);
+    return save(audio, filename);
   }
 
   useEffect(() => {
     if (signInOpen || !endPendingSignIn.current) return;
     const end = endPendingSignIn.current;
     endPendingSignIn.current = null;
-    end();
+    end("cancelled");
   }, [signInOpen]);
 
   // Signing in reloads the account, which briefly makes the store not ready.

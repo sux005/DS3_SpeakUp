@@ -39,6 +39,7 @@ function NewAttemptContent() {
   async function submit(audio: Blob, filename: string) {
     const id = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${id}/analyzing`);
+    return "saved" as const;
   }
 
   return (

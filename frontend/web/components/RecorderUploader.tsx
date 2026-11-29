@@ -8,6 +8,12 @@ import { startLiveTranscription, type LiveTranscriptionController } from "@/lib/
 import { UNSAVED_RECORDING_WARNING, holdUnsavedRecording } from "@/lib/unsaved-recording";
 
 export type RecorderStatus = "idle" | "countdown" | "recording" | "paused" | "ready";
+/**
+ * What a page reports after onSubmit: "saved" once the take is confirmed saved,
+ * or "cancelled" when the person backed out (for example by closing sign-in).
+ * A failure throws. Only "saved" ends the recorder's unsaved-take protection.
+ */
+export type SubmitResult = "saved" | "cancelled";
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string } };
 type SpeechRecognitionSession = {
@@ -29,7 +35,7 @@ type PaceSample = { second: number; wpm: number };
 type RecorderUploaderProps = {
   maxAudioBytes: number;
   maxAudioDurationSeconds: number;
-  onSubmit: (blob: Blob, filename: string) => Promise<string | void> | string | void;
+  onSubmit: (blob: Blob, filename: string) => Promise<SubmitResult> | SubmitResult;
   submitLabel?: string;
   /** Lets the page react (for example the mascot) as recording starts and audio is ready. */
   onStatusChange?: (status: RecorderStatus) => void;
@@ -715,8 +721,8 @@ export function RecorderUploader({
     setError(null);
     setSubmitting(true);
     try {
-      await onSubmit(selected, filename);
-      setSavedTake(selected);
+      // Cancelled keeps the take, its warning and no error; only a confirmed save ends them.
+      if ((await onSubmit(selected, filename)) === "saved") setSavedTake(selected);
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
     } finally {
