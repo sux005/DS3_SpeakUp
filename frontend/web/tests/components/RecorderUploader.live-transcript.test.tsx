@@ -686,6 +686,69 @@ describe("RecorderUploader live transcript", () => {
     expect(screen.getByText(/Live text wasn’t available for this take/)).toBeTruthy();
   });
 
+  describe("replacing a recorded take with a file", () => {
+    let urls = 0;
+    async function recordTake() {
+      urls = 0;
+      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => `blob:preview-${++urls}`) });
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-1");
+    }
+    const replaceWith = (files: File[]) => act(async () => {
+      fireEvent.change(screen.getByLabelText("↑ Replace audio"), { target: { files } });
+    });
+    const takeIsIntact = () => {
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-1");
+      expect(screen.getByText(/^RECORDED · /)).toBeTruthy();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      expect(hasUnsavedRecording()).toBe(true);
+    };
+
+    it("rejects an unsupported file without touching the recording", async () => {
+      await recordTake();
+      await replaceWith([new File(["notes"], "notes.txt", { type: "text/plain" })]);
+      expect(screen.getByRole("alert").textContent).toContain("Choose a WAV, MP3, M4A, or WebM audio file.");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("rejects an oversized file without touching the recording", async () => {
+      await recordTake();
+      await replaceWith([new File([new Uint8Array(2048)], "long.wav", { type: "audio/wav" })]);
+      expect(screen.getByRole("alert").textContent).toContain("too large");
+      takeIsIntact();
+    });
+
+    it("keeps the recording when the file picker is cancelled", async () => {
+      await recordTake();
+      await replaceWith([]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("asks before replacing, and keeps the recording when declined", async () => {
+      await recordTake();
+      await replaceWith([new File(["audio"], "talk.wav", { type: "audio/wav" })]);
+      expect(screen.getByRole("dialog", { name: "Replace this recording?" })).toBeTruthy();
+      expect(screen.getByText(/talk\.wav/)).toBeTruthy();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep this take" })));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("replaces the recording only after confirmation, then releases the old preview", async () => {
+      await recordTake();
+      await replaceWith([new File(["audio"], "talk.wav", { type: "audio/wav" })]);
+      takeIsIntact();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Replace recording" })));
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-2");
+      expect(screen.getByText("SELECTED · talk.wav")).toBeTruthy();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1");
+    });
+  });
+
   it("keeps audio unsubmitted if the recorder cannot start after the countdown", async () => {
     const onSubmit = vi.fn();
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
