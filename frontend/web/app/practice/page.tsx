@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { MascotState } from "@/components/MascotState";
@@ -16,7 +16,9 @@ import { PRACTICE_PROMPTS, PRACTICE_SECONDS, nextPrompt, promptDescription, type
 export default function PracticePage() {
   const router = useRouter();
   const { createProject, createRecording, limits, ready, error, live } = useAppStore();
-  const { configured, user, openSignIn } = useAuth();
+  const { configured, user, openSignIn, signInOpen } = useAuth();
+  // Ends a guest's pending submission if they close sign-in without signing in.
+  const endPendingSignIn = useRef<(() => void) | null>(null);
   const [prompt, setPrompt] = useState<PracticePrompt>(PRACTICE_PROMPTS[0]);
   const [status, setStatus] = useState<RecorderStatus>("idle");
 
@@ -35,16 +37,32 @@ export default function PracticePage() {
   }
 
   // Anyone can record. Saving needs an account when accounts are set up, so a guest
-  // signs in first and the take they just recorded is saved right after.
+  // signs in first and the take they just recorded is saved right after. The
+  // returned promise lasts until that save ends, so the recorder shows it saving,
+  // and a failed save rejects it, leaving the take in the recorder to retry.
   async function submit(audio: Blob, filename: string) {
     if (configured && !user) {
-      openSignIn(() => void save(audio, filename).catch(() => undefined));
-      return;
+      return new Promise<void>((resolve, reject) => {
+        endPendingSignIn.current = resolve;
+        openSignIn(() => {
+          endPendingSignIn.current = null;
+          save(audio, filename).then(resolve, reject);
+        });
+      });
     }
     await save(audio, filename);
   }
 
-  if (!ready) return <PageShell><MascotState busy message="Getting your practice ready…" /></PageShell>;
+  useEffect(() => {
+    if (signInOpen || !endPendingSignIn.current) return;
+    const end = endPendingSignIn.current;
+    endPendingSignIn.current = null;
+    end();
+  }, [signInOpen]);
+
+  // Signing in reloads the account, which briefly makes the store not ready.
+  // Only the first load replaces the page; once there is a take, the recorder stays.
+  if (!ready && status === "idle") return <PageShell><MascotState busy message="Getting your practice ready…" /></PageShell>;
 
   return (
     <PageShell>

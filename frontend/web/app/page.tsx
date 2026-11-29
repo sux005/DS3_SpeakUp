@@ -8,11 +8,12 @@ import { Button, ButtonLink } from "@/components/Button";
 import { Mascot } from "@/components/Mascot";
 import { HomeSkeleton } from "@/components/LoadingSkeleton";
 import { FernCluster, Perch, ValleyBackdrop } from "@/components/Scenery";
-import { RecorderUploader } from "@/components/RecorderUploader";
+import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
 import { formatDate, formatTake, getTakes } from "@/lib/recordings";
+import { UNSAVED_RECORDING_WARNING } from "@/lib/unsaved-recording";
 import type { Take } from "@/lib/types";
 
 // What happened to a presentation's latest attempt, and where to go for it.
@@ -36,6 +37,7 @@ export default function Home() {
   // A finished, scored take to point newcomers at, when one exists.
   const scored = recordings.find((recording) => recording.status === "COMPLETE" && reviews[recording.recording_id]?.analysis);
   const [creating, setCreating] = useState(false);
+  const [recorderStatus, setRecorderStatus] = useState<RecorderStatus>("idle");
   const [title, setTitle] = useState("");
   const pendingProject = useRef<{ name: string; id: string } | null>(null);
   const newPresentationRef = useRef<HTMLElement>(null);
@@ -46,8 +48,16 @@ export default function Home() {
     newPresentationRef.current?.scrollIntoView?.({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });
   }, [creating]);
 
+  // Cancel hides the recorder, which would drop a take, so it asks first.
+  function cancelCreating() {
+    if (recorderStatus !== "idle" && !window.confirm(UNSAVED_RECORDING_WARNING)) return;
+    setCreating(false);
+    setRecorderStatus("idle");
+  }
+
   async function startPresentation(audio: Blob, filename: string) {
-    if (!ready) return;
+    // Throwing keeps the take in the recorder; returning would count as saved.
+    if (!ready) throw new Error("Your presentations are still loading. Try again in a moment.");
     const name = title.trim() || `Presentation ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date())}`;
     let projectId = pendingProject.current?.name === name ? pendingProject.current.id : undefined;
     if (!projectId) {
@@ -85,7 +95,7 @@ export default function Home() {
               Record a talk, read it back as a transcript, and see your pace, filler words and pauses, with feedback for your next take.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Button variant={recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? setCreating(false) : requireSignIn(() => setCreating(true))}>
+              <Button variant={recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
                 {creating ? "Cancel" : "+ New presentation"}
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice">2-minute practice</ButtonLink>}
@@ -118,6 +128,7 @@ export default function Home() {
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}
               submitLabel="Start presentation with audio"
+              onStatusChange={setRecorderStatus}
               onSubmit={startPresentation} />
           </section>
         )}

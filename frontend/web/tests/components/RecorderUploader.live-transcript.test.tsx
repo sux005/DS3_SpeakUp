@@ -500,12 +500,80 @@ describe("RecorderUploader live transcript", () => {
       fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" }));
     });
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard recording" })));
 
     expect(screen.queryByText(/discard this/)).toBeNull();
     await act(async () => {
       FakeRecognition.instances[0].emitResult("late words", true);
     });
     expect(screen.queryByText(/late words/)).toBeNull();
+  });
+
+  it("asks before discarding a recorded take, and keeps it when cancelled", async () => {
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
+    expect(screen.getByRole("dialog", { name: "Discard this recording?" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep this take" })));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard recording" })));
+    expect(screen.queryByLabelText("Preview selected audio")).toBeNull();
+  });
+
+  it("warns before leaving the page with a recording that has not been analyzed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} /></>);
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+
+    await beginRecording();
+    expect(leave()).toBe(true);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(leave()).toBe(true);
+
+    const link = screen.getByRole("link", { name: "Rubric" });
+    expect(fireEvent.click(link)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    confirm.mockReturnValue(true);
+    expect(fireEvent.click(link)).toBe(true);
+  });
+
+  it("stops warning once the recording has been submitted", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} /></>);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(onSubmit).toHaveBeenCalled();
+
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("keeps warning after a failed submission, because the take is still unsaved", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("Upload failed."));
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(screen.getByRole("alert").textContent).toContain("Upload failed.");
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it("continues recording when speech recognition is unavailable", async () => {
