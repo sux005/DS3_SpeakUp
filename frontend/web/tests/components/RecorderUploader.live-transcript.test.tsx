@@ -686,6 +686,69 @@ describe("RecorderUploader live transcript", () => {
     expect(screen.getByText(/Live text wasn’t available for this take/)).toBeTruthy();
   });
 
+  describe("keyboard focus", () => {
+    // A real click focuses the button it lands on; fireEvent.click does not, so press() does both.
+    const press = (button: HTMLElement) => act(async () => { button.focus(); fireEvent.click(button); });
+    async function recordTake() {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    }
+
+    it("moves to the submit button after Stop", async () => {
+      await recordTake();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("moves to the submit button after choosing a file, since the upload control is replaced", async () => {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      const input = screen.getByLabelText("↑ Upload audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("returns to the button that opened a dialog when the dialog is cancelled", async () => {
+      await recordTake();
+      const recordAgain = screen.getByRole("button", { name: "● Record again" });
+      recordAgain.focus();
+      await press(recordAgain);
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "● Record again" }));
+
+      const discard = screen.getByRole("button", { name: "Discard" });
+      discard.focus();
+      await press(discard);
+      screen.getByRole("button", { name: "Keep this take" }).focus();
+      await act(async () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard" }));
+    });
+
+    it("returns to the file control when a replacement is declined", async () => {
+      await recordTake();
+      const input = screen.getByLabelText("↑ Replace audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByLabelText("↑ Replace audio"));
+    });
+
+    it("moves to the record button after a confirmed Discard", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "Discard" }));
+      await press(screen.getByRole("button", { name: "Discard recording" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "● Record audio" }));
+    });
+
+    it("moves to the countdown control after confirming Record again", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      await press(screen.getByRole("button", { name: /^Record again$/ }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel countdown" }));
+    });
+  });
+
   describe("replacing a recorded take with a file", () => {
     let urls = 0;
     async function recordTake() {
