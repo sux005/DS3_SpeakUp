@@ -192,26 +192,47 @@ test.describe("analysis and review states", () => {
     const listen = page.getByRole("region", { name: "Listen back" });
     const position = () => page.evaluate(() => document.querySelector("audio")!.currentTime);
     await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.seekable.length)).toBeGreaterThan(0);
+    // Record where each seek lands. The player applies a marker's seek after the
+    // click re-renders, and playback keeps moving afterwards, so reading
+    // currentTime right after a click can catch the old or a later position.
+    await page.locator("audio").evaluate((audio: HTMLAudioElement) => {
+      const seeks: number[] = [];
+      (window as unknown as { seeks: number[] }).seeks = seeks;
+      audio.addEventListener("seeking", () => seeks.push(audio.currentTime));
+    });
+    const seeks = () => page.evaluate(() => (window as unknown as { seeks: number[] }).seeks);
+    const seekFrom = async (marker: ReturnType<typeof listen.getByRole>) => {
+      const before = (await seeks()).length;
+      await marker.click();
+      await expect.poll(async () => (await seeks()).length).toBeGreaterThan(before);
+      return (await seeks()).at(-1)!;
+    };
 
     // This pause runs from 15.16 s to 15.67 s in the seeded analysis, right
     // after the word "um" (14.69 to 15.16 s).
     const pause = listen.getByRole("button", { name: "Play from 00:14: Pause inside a sentence, 0.5 s" });
     await expect(pause).toHaveText("00:15");
-    await pause.click();
-    const startedAt = await position();
+    const startedAt = await seekFrom(pause);
     expect(startedAt).toBeGreaterThan(14.6);
     expect(startedAt).toBeLessThan(14.9);
     await expect(listen.getByRole("button", { name: "Pause recording" })).toBeVisible();
+    // Loading the seeked-to audio through the test route took 0.3 to 2.8 s in
+    // measured runs and longer under a full parallel suite. Time the playback
+    // check from when playback has actually started, not from the click.
+    await page.waitForFunction(() => {
+      const audio = document.querySelector("audio")!;
+      return !audio.paused && !audio.seeking && audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+    });
     // It keeps playing through the pause and into the words after it.
     await expect.poll(position, { timeout: 10_000 }).toBeGreaterThan(15.67);
 
     // Choosing it again goes back to the same place, not somewhere later.
-    await pause.click();
-    expect(await position()).toBeLessThan(14.9);
+    const againAt = await seekFrom(pause);
+    expect(againAt).toBeGreaterThan(14.6);
+    expect(againAt).toBeLessThan(14.9);
 
     // A filler still plays from its own time.
-    await listen.getByRole("button", { name: "Play from 00:09: Filler “um”" }).click();
-    const fillerAt = await position();
+    const fillerAt = await seekFrom(listen.getByRole("button", { name: "Play from 00:09: Filler “um”" }));
     expect(fillerAt).toBeGreaterThan(9.5);
     expect(fillerAt).toBeLessThan(10.5);
   });
