@@ -90,9 +90,9 @@ The team also ran its own comparisons:
 - **Pause detection.** On 220 hand-marked pauses across seven recordings,
   the revised method finds 205, up from 144 with the earlier word-gap
   clipping. It also flags 39 pauses the hand count skipped
-  ([research index](research/README.md)). The revised method is committed
-  but not yet deployed: the hosted demo still uses word-gap clipping (see
-  the status table under [Goals](#goals)).
+  ([research index](research/README.md)). The revised method was deployed to
+  the hosted demo on November 29, 2026 and applies to recordings analysed
+  from then on (see the status table under [Goals](#goals)).
 - **Rubric check.** Run on public talks, 15 of 18 TED talks scored a 4 for
   fillers, while two hand-checked thesis defences scored 0 and 1
   ([rubric overview](research/RUBRIC_README.md)). These samples are small and
@@ -112,8 +112,8 @@ The team also ran its own comparisons:
   reuses the saved Transcribe output. Recording or uploading the same talk
   again is not guaranteed to give the same scores, because the Transcribe
   service and the audio-preparation build can change their output, and a new
-  scoring version (such as the prepared analysis 5.0.0) scores the same audio
-  differently.
+  scoring version scores the same audio differently (analysis 5.0.0, for
+  example, changed how pauses are detected and counted).
 - **Show the evidence.** Link transcript words, fillers, and pauses to
   replayable moments in the original recording.
 - **Support repeated practice.** Keep a speaker's presentations and attempts
@@ -142,11 +142,11 @@ deployed now: the Vercel frontend and the `speakup-dev` stack.
 
 | Capability | Status |
 | --- | --- |
-| Record or upload, transcript, three scored measures, replayable moments | Implemented; enabled in the hosted demo, which scores with analysis 4.0.0 |
+| Record or upload, transcript, three scored measures, replayable moments | Implemented; enabled in the hosted demo |
 | Email sign-in and owner-scoped storage | Implemented; enabled in the hosted demo |
 | Attempt comparison within a presentation, warm-up speech | Implemented; enabled in the hosted demo |
 | Written coaching from a language model (Bedrock) | Implemented; enabled in the hosted demo. The results page hides coaching that its checks find contradicting the measurements |
-| Processor update (analysis 5.0.0): revised pause detection, revised comma-pause rule, and a coaching prompt that gives the model each measurement's band | Committed and packaged, with a reviewed CloudFormation change set; **not deployed**. Results in the hosted demo do not use it. After deployment, new recordings would be scored differently from earlier ones |
+| Processor update (analysis 5.0.0): revised pause detection, revised comma-pause rule, and a coaching prompt that gives the model each measurement's band | Deployed to the hosted demo on November 29, 2026. It applies to recordings analysed from then on; earlier results keep their analysis 4.0.0 scores and coaching, so they are not directly comparable. Not yet checked on a new hosted recording |
 | Live transcript and pace while recording | Enabled through the browser's speech recognition where available; the AWS Transcribe streaming option is built but off in the hosted demo |
 | Google sign-in | Built; off in the hosted demo |
 | Production stack with required MFA | Defined in the templates; not deployed |
