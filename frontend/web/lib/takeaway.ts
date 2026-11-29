@@ -7,6 +7,7 @@
 // no overall score, and no claim about improvement over earlier attempts.
 
 import { pauseReplayStart, type MomentKind } from "@/lib/markers";
+import { trustedOverview } from "@/lib/coaching-check";
 import { minimumSpeakingSeconds, rubric, type RubricMetric } from "@/lib/rubric";
 import { compareToTarget, metricDisplay, targetText } from "@/lib/targets";
 import { wordTimes } from "@/lib/transcript";
@@ -122,7 +123,8 @@ export function buildTakeaway(review: RecordingReview, metrics?: AnalysisMetrics
   const priority = fromMoment("improve", "Work on") ?? measured.priority;
   return {
     coached: true,
-    overview: [feedback.feedback, general?.observation].filter((text): text is string => Boolean(text)),
+    // Overview sentences that contradict the measured pace or filler score are left out.
+    overview: [metrics ? trustedOverview(metrics, feedback.feedback) : feedback.feedback, general?.observation].filter((text): text is string => Boolean(text)),
     strength,
     priority,
     note: strength || priority ? undefined : measured.note,
