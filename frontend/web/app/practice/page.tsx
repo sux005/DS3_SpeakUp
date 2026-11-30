@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { MascotState } from "@/components/MascotState";
 import { MascotCoach } from "@/components/MascotCoach";
-import { recorderBubble } from "@/lib/recorder-bubble";
+import { guideLine } from "@/lib/recorder-bubble";
 import { PageHeading, PageShell } from "@/components/PageHeading";
-import { RecorderUploader, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
+import { RecorderUploader, type RecorderError, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
 import { useAuth } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { PRACTICE_PROMPTS, PRACTICE_SECONDS, nextPrompt, promptDescription, type PracticePrompt } from "@/lib/practice-prompts";
@@ -25,6 +25,7 @@ export default function PracticePage() {
   const savedProject = useRef<{ title: string; id: string } | null>(null);
   const [prompt, setPrompt] = useState<PracticePrompt>(PRACTICE_PROMPTS[0]);
   const [status, setStatus] = useState<RecorderStatus>("idle");
+  const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
 
   // Pick a random topic after the first render, so the server and browser agree on the first paint.
   useEffect(() => {
@@ -112,7 +113,8 @@ export default function PracticePage() {
             <p className="max-w-xl text-cream/85">Take a few seconds to think first if you like. Recording stops on its own at 2:00, or stop early when you’re done.</p>
             {configured && !user && <p className="max-w-xl text-cream/85">You’ll sign in before your score is saved, so you can track progress over time.</p>}
           </div>
-          {error && <p className="text-sm font-semibold text-amber" role="alert">{error}</p>}
+          {/* The recorder already shows a failed save; announce it once. */}
+          {error && error !== recorderError?.message && <p className="text-sm font-semibold text-amber" role="alert">{error}</p>}
           <RecorderUploader
             live={live}
             maxAudioBytes={limits.max_audio_upload_bytes}
@@ -120,10 +122,11 @@ export default function PracticePage() {
             allowUpload={false}
             submitLabel="Score my practice speech"
             onStatusChange={onStatusChange}
+            onErrorChange={setRecorderError}
             onSubmit={submit}
           />
         </div>
-        <MascotCoach state="recording">{recorderBubble[status]}</MascotCoach>
+        <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>
     </PageShell>
   );

@@ -122,7 +122,7 @@ describe("home and project routes", () => {
     harness.store.projects = [project(), { ...project("example-project"), project_title: "Example speeches" }];
     harness.store.recordings = [recording("recording-1"), recording("example-strong", "COMPLETE", "example-project"), recording("example-improve", "COMPLETE", "example-project")];
     render(<Home />);
-    expect(screen.getByRole("link", { name: /Explore the example project/ }).getAttribute("href")).toBe("/projects/example-project");
+    expect(screen.getByRole("link", { name: /Explore the example speeches/ }).getAttribute("href")).toBe("/projects/example-project");
     expect(screen.queryByRole("heading", { name: "Other presentations" })).toBeNull();
     cleanup();
 
@@ -233,6 +233,21 @@ describe("home and project routes", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Start with your audio")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("cancels the recorder from inside its panel, asking first when there is a take, and returns focus", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mock: take recorded" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    expect(screen.getByText("Start with your audio")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ New presentation" })));
     confirm.mockRestore();
   });
 

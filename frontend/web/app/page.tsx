@@ -8,9 +8,11 @@ import { Button, ButtonLink } from "@/components/Button";
 import { HomeSkeleton } from "@/components/LoadingSkeleton";
 import { LoadFailed } from "@/components/LoadFailed";
 import { DuskScene } from "@/components/DuskScene";
+import { MascotCoach } from "@/components/MascotCoach";
+import { guideLine } from "@/lib/recorder-bubble";
 import { GuideIntro, type GuideMessage } from "@/components/GuideIntro";
 import { rememberReturning, setIntroDone, useIntroDone } from "@/lib/intro";
-import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
+import { RecorderUploader, type RecorderError, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
@@ -62,6 +64,7 @@ export default function Home() {
   const scored = recordings.find((recording) => recording.status === "COMPLETE" && reviews[recording.recording_id]?.analysis);
   const [creating, setCreating] = useState(false);
   const [recorderStatus, setRecorderStatus] = useState<RecorderStatus>("idle");
+  const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
   const [title, setTitle] = useState("");
   const pendingProject = useRef<{ name: string; id: string } | null>(null);
   const newPresentationRef = useRef<HTMLElement>(null);
@@ -102,10 +105,25 @@ export default function Home() {
   }
 
   // Cancel hides the recorder, which would drop a take, so it asks first.
+  // Returns whether it closed.
   function cancelCreating() {
-    if (recorderStatus !== "idle" && !window.confirm(UNSAVED_RECORDING_WARNING)) return;
+    if (recorderStatus !== "idle" && !window.confirm(UNSAVED_RECORDING_WARNING)) return false;
     setCreating(false);
     setRecorderStatus("idle");
+    return true;
+  }
+
+  // Closing from inside the panel removes the focused button, so focus returns to
+  // the control that opens the panel again.
+  const newPresentationButtonRef = useRef<HTMLButtonElement>(null);
+  const [focusNewButton, setFocusNewButton] = useState(false);
+  useEffect(() => {
+    if (!focusNewButton) return;
+    newPresentationButtonRef.current?.focus();
+    queueMicrotask(() => setFocusNewButton(false));
+  }, [focusNewButton]);
+  function closeFromPanel() {
+    if (cancelCreating()) setFocusNewButton(true);
   }
 
   async function startPresentation(audio: Blob, filename: string) {
@@ -160,7 +178,7 @@ export default function Home() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               {firstVisit && <ButtonLink href="/practice">Try a 2-minute practice speech</ButtonLink>}
-              <Button variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
+              <Button ref={newPresentationButtonRef} variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
                 {creating ? "Cancel" : "+ New presentation"}
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice">2-minute practice</ButtonLink>}
@@ -184,21 +202,34 @@ export default function Home() {
 
       <div className={`${pageColumn} relative flex flex-col items-start gap-8 pt-8 pb-4 ${nothingBelowHero ? "hidden" : ""}`}>
         {creating && (
-          <section ref={newPresentationRef} id="new-presentation" className="relative z-10 flex w-full flex-col gap-5 rounded-lg border-2 border-outline bg-card p-6">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-ink">Start with your audio</h2>
-              <p className="mt-1.5 text-muted">Upload a file or record now. We’ll create the presentation when you start the review.</p>
+          <section ref={newPresentationRef} id="new-presentation" data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-8">
+            {/* The same framed navy panel, with the guide, as every other recorder. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-cream">Start with your audio</h2>
+                <p className="mt-1.5 text-cream/85">Upload a file or record now. We’ll create the presentation when you start the review.</p>
+              </div>
+              {/* The hero's Cancel can be scrolled out of view; this cancels from where you are.
+                  Top right of the whole panel on wider screens, beside the heading on phones. */}
+              <button type="button" onClick={closeFromPanel} aria-label="Cancel new presentation"
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-2 border-cream/60 px-3 text-sm font-semibold text-cream hover:border-cream md:absolute md:top-5 md:right-5">
+                <span aria-hidden="true">×</span>Cancel
+              </button>
             </div>
-            <label className="flex max-w-xl flex-col gap-2 font-semibold text-ink">
+            <label className="flex max-w-xl flex-col gap-2 font-semibold text-cream">
               Presentation title (optional)
               <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
-                className="rounded-md border-2 border-line bg-background p-3 text-base font-normal" placeholder="We’ll use today’s date if you skip this" />
+                className="rounded-md border-2 border-outline bg-cream p-3 text-base font-normal text-night placeholder:text-night/70" placeholder="We’ll use today’s date if you skip this" />
             </label>
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}
               submitLabel="Start presentation with audio"
               onStatusChange={setRecorderStatus}
+              onErrorChange={setRecorderError}
               onSubmit={startPresentation} />
+            </div>
+            <MascotCoach state="recording">{guideLine(recorderStatus, recorderError)}</MascotCoach>
           </section>
         )}
 
@@ -207,7 +238,7 @@ export default function Home() {
             <p className="label">Explore before you record</p>
             <h2 id="examples-heading" className="mt-2 font-display text-2xl font-bold text-ink">Example speeches</h2>
             <p className="mt-2 max-w-2xl text-muted">Hear a stronger delivery and one with clear areas to improve. Open either detailed review to see how SpeakUp explains pace, filler words, and pauses.</p>
-            <Link href={`/projects/${EXAMPLE_PROJECT_ID}`} className="mt-4 inline-block font-semibold text-teal underline decoration-2 underline-offset-4">Explore the example project →</Link>
+            <Link href={`/projects/${EXAMPLE_PROJECT_ID}`} className="mt-4 inline-block font-semibold text-teal underline decoration-2 underline-offset-4">Explore the example speeches →</Link>
           </section>
         )}
 
@@ -215,7 +246,7 @@ export default function Home() {
           {/* A first visit has nothing to list yet: the hero's two starting paths are the next step. */}
           {!quietEmpty && <h2 id="presentations-heading" className={recent ? "sr-only" : "font-display text-[28px] font-bold text-ink"}>Your presentations</h2>}
           {/* A failed load gets its own screen with Retry; this line is for other errors, such as a failed save. */}
-          {error && error !== loadError && <p className="text-sm text-rust" role="alert">{error}</p>}
+          {error && error !== loadError && error !== recorderError?.message && <p className="text-sm text-rust" role="alert">{error}</p>}
           {!ready ? <HomeSkeleton label={live ? "Loading presentations…" : "Loading local presentations…"} /> : loadError ? (
             <LoadFailed message={loadError} onRetry={reload} />
           ) : !recent ? (

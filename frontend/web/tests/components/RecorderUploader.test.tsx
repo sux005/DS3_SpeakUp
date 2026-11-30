@@ -91,6 +91,32 @@ describe("RecorderUploader", () => {
     expect(screen.queryByRole("button", { name: "Analyze demo recording" })).toBeNull();
   });
 
+  it("tells the page about the current error, and clears it once a good file is chosen", async () => {
+    const onErrorChange = vi.fn();
+    render(<RecorderUploader maxAudioBytes={4} maxAudioDurationSeconds={90} onSubmit={vi.fn()} onErrorChange={onErrorChange} />);
+    expect(onErrorChange).toHaveBeenLastCalledWith(null);
+    choose(new File([new Uint8Array(5)], "large.mp3", { type: "audio/mpeg" }));
+    await screen.findByRole("alert");
+    expect(onErrorChange).toHaveBeenLastCalledWith({ kind: "file", message: expect.stringContaining("That file is too large") });
+    // The error replaces the idle "ready" line rather than sitting under it.
+    expect(screen.queryByText("DEMO ONLY · Nothing is sent to AWS")).toBeNull();
+    choose(new File(["ok"], "ok.mp3", { type: "audio/mpeg" }));
+    await screen.findByText(/SELECTED · ok\.mp3/);
+    expect(onErrorChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("reports a failed submission as a submit error and puts focus back on submit", async () => {
+    const onErrorChange = vi.fn();
+    const onSubmit = vi.fn().mockRejectedValue(new Error("The upload didn’t finish. Check your connection and try again."));
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={onSubmit} onErrorChange={onErrorChange} />);
+    choose(new File(["audio"], "talk.wav", { type: "audio/wav" }));
+    const submit = await screen.findByRole("button", { name: "Analyze demo recording" });
+    fireEvent.click(submit);
+    expect((await screen.findByRole("alert")).textContent).toBe("The upload didn’t finish. Check your connection and try again.");
+    expect(onErrorChange).toHaveBeenLastCalledWith({ kind: "submit", message: "The upload didn’t finish. Check your connection and try again." });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" })));
+  });
+
   it("clears a selected file, preview, and filename when discarded", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
     choose(new File(["audio"], "discard.webm", { type: "audio/webm" }));
@@ -125,5 +151,19 @@ describe("RecorderUploader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Microphone access was unavailable"));
+    expect(screen.getByRole("alert").textContent).toContain("upload a file");
+  });
+
+  it("does not suggest uploading where there is no upload control", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockRejectedValue(new DOMException("unsupported", "NotSupportedError")) },
+    });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} allowUpload={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This browser could not start audio recording. Try another browser."));
   });
 });
