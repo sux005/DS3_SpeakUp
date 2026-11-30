@@ -34,7 +34,7 @@ export const rubric: RubricMetric[] = [
       { score: 0, range: "Under 90 or over 200 WPM" },
     ],
     tips: [
-      "Your pace is far from the target. Mark two spots in your script to check your speed, and practise one minute at a time.",
+      "Your pace is far from the target. Mark two spots in your script to check your speed, and practice one minute at a time.",
       "Your pace is well off the target. Practise with a timer and aim for about 145 words in one minute.",
       "Your pace is noticeably off. Try reading one paragraph aloud against a timer and adjust.",
       "You're close to the target pace. Small adjustments on your longest sections will get you there.",
@@ -56,7 +56,7 @@ export const rubric: RubricMetric[] = [
     tips: [
       "Fillers are frequent. Click the highlighted fillers in the transcript or on the timeline to hear where they happen, then try a silent pause there instead.",
       "Fillers come up often. Notice whether they cluster at the start of sentences, and pause before you start speaking.",
-      "Some fillers. Pick the spot with the most highlighted fillers and practise just that part.",
+      "Some fillers. Pick the spot with the most highlighted fillers and practice just that part.",
       "A few fillers. Replace the remaining ones with a short pause.",
       "Very few fillers. Nice work.",
     ],

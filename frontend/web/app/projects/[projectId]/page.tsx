@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { ButtonLink } from "@/components/Button";
 import { ProjectSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
@@ -34,17 +35,17 @@ function TakeResult({ take }: { take: Take }) {
 function TakeAction({ take }: { take: Take }) {
   if (take.status === "COMPLETE") {
     return (
-      <ButtonLink variant="secondary" href={`/recordings/${take.recording_id}`}>
+      <Link href={`/recordings/${take.recording_id}`} className="nav-link font-semibold text-teal underline decoration-2 underline-offset-4">
         Review →
-      </ButtonLink>
+      </Link>
     );
   }
   // Nothing to open for a failed or removed take.
   if (take.status === "FAILED" || isRemoved(take.status)) return null;
   return (
-    <ButtonLink variant="secondary" href={`/recordings/${take.recording_id}/analyzing`}>
+    <Link href={`/recordings/${take.recording_id}/analyzing`} className="nav-link font-semibold text-teal underline decoration-2 underline-offset-4">
       Status →
-    </ButtonLink>
+    </Link>
   );
 }
 
@@ -85,25 +86,20 @@ function ProjectContent() {
       </div>
       {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
-      {/* Scores and attempts share one surface: they are the same workspace. */}
-      <div className="w-full overflow-hidden rounded-lg border-2 border-line bg-card">
-        {hasMeasurements && !example && (
-          <div className="border-b-2 border-line p-5 md:p-7">
-            <ProgressCharts takes={takes} />
-          </div>
-        )}
-        <div className="flex flex-col">
-          <h2 className="px-5 pt-5 font-display text-2xl font-bold text-ink md:px-7 md:pt-6">{example ? "Compare the speeches" : "Your attempts"}</h2>
-          <div className={`label hidden gap-6 px-5 pt-4 pb-2 md:grid md:px-7 ${columns}`}>
+      {/* The attempts come first: they are what people come here to open. The comparison
+          supports them below, as an open section rather than another card. */}
+      <section aria-labelledby="attempts-heading" className="flex w-full flex-col">
+          <h2 id="attempts-heading" className="font-display text-2xl font-bold text-ink">{example ? "Compare the speeches" : "Your attempts"}</h2>
+          <div className={`label hidden gap-6 pt-4 pb-2 md:grid ${columns}`}>
             <span>{example ? "Speech" : "Attempt"}</span>
             <span>Date / speaking time</span>
             <span>Pace / fillers / pauses</span>
           </div>
-          <ul className="pt-2 md:pt-0">
+          <ul className="mt-2 border-b-2 border-line md:mt-0">
             {[...takes].reverse().map((take) => (
               <li
                 key={take.recording_id}
-                className={`grid items-center gap-1.5 border-t-2 border-line px-5 py-4 md:gap-6 md:px-7 ${columns}`}
+                className={`grid items-center gap-1.5 border-t-2 border-line py-4 md:gap-6 ${columns}`}
               >
                 <span className="text-lg font-bold text-ink">{takeName(take)}</span>
                 <span className="text-[15px] text-muted">
@@ -119,10 +115,15 @@ function ProjectContent() {
                 </span>
               </li>
             ))}
-            {takes.length === 0 && <li className="border-t-2 border-line px-5 py-5 text-muted md:px-7">No attempts yet. Choose New attempt to record or upload one.</li>}
+            {takes.length === 0 && <li className="border-t-2 border-line py-5 text-muted">No attempts yet. Choose New attempt to record or upload one.</li>}
           </ul>
-        </div>
-      </div>
+      </section>
+
+      {hasMeasurements && !example && (
+        <section aria-label="Comparison across attempts" className="w-full">
+          <ProgressCharts takes={takes} />
+        </section>
+      )}
 
       <p className="text-sm text-muted">
         Units: WPM / fillers per 100 words / pauses per speaking-minute.{hasMeasurements && " Shading marks the target range for a score of 4."}
