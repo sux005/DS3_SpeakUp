@@ -75,6 +75,48 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+describe("home introduction", () => {
+  beforeEach(() => window.localStorage.removeItem("speakup-intro-done"));
+
+  it("shows newcomers the guide without taking focus, and keeps both starting paths usable", () => {
+    harness.store.projects = [];
+    harness.store.recordings = [];
+    render(<Home />);
+    expect(screen.getByRole("region", { name: "Hey! Ready to practice together?" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+    expect(screen.getByRole("link", { name: "Try a 2-minute practice speech" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "+ New presentation" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("link", { name: /How it works/ }).getAttribute("href")).toBe("/how-it-works");
+  });
+
+  it("remembers a skipped intro, returns focus to Replay, and replays it on request", async () => {
+    harness.store.projects = [];
+    harness.store.recordings = [];
+    const { unmount } = render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "Skip intro" }));
+    expect(screen.queryByRole("region", { name: "Hey! Ready to practice together?" })).toBeNull();
+    const replay = screen.getByRole("button", { name: "Replay the intro" });
+    await waitFor(() => expect(document.activeElement).toBe(replay));
+    expect(window.localStorage.getItem("speakup-intro-done")).toBe("1");
+    unmount();
+
+    render(<Home />);
+    expect(screen.queryByRole("region", { name: "Hey! Ready to practice together?" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Replay the intro" }));
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Hey! Ready to practice together?" }));
+    // Replaying does not forget that the intro was finished.
+    expect(window.localStorage.getItem("speakup-intro-done")).toBe("1");
+  });
+
+  it("does not interrupt returning users, who can still replay it", () => {
+    render(<Home />);
+    expect(screen.queryByRole("region", { name: "Hey! Ready to practice together?" })).toBeNull();
+    expect(screen.getByText("Pick up where you left off")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Replay the intro" }));
+    expect(screen.getByRole("region", { name: "Hey! Ready to practice together?" })).toBeTruthy();
+  });
+});
+
 describe("home and project routes", () => {
   it("shows the shared examples separately and keeps their project read-only", () => {
     harness.store.projects = [project(), { ...project("example-project"), project_title: "Example speeches" }];
@@ -152,8 +194,11 @@ describe("home and project routes", () => {
     harness.store.ready = true;
     harness.store.projects = [];
     render(<Home />);
-    expect(screen.getByText(/No presentations yet/)).toBeTruthy();
+    // A first visit shows the two starting paths instead of an empty list.
+    expect(screen.queryByText(/No presentations yet/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your presentations" })).toBeNull();
     expect(screen.getByRole("link", { name: "Try a 2-minute practice speech" }).getAttribute("href")).toBe("/practice");
+    expect((screen.getByRole("button", { name: "+ New presentation" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("link", { name: "2-minute practice" })).toBeNull();
   });
 
@@ -194,12 +239,12 @@ describe("home and project routes", () => {
   it("makes the recent card's New attempt secondary while the new-presentation recorder is open", () => {
     render(<Home />);
     const newAttempt = () => within(screen.getByText("Pick up where you left off").closest("section")!).getByRole("link", { name: "+ New attempt" });
-    expect(newAttempt().className).toContain("bg-peach");
+    expect(newAttempt().className).toContain("bg-amber");
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
     expect(newAttempt().className).toContain("bg-card");
-    expect(newAttempt().className).not.toContain("bg-peach");
+    expect(newAttempt().className).not.toContain("bg-amber");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(newAttempt().className).toContain("bg-peach");
+    expect(newAttempt().className).toContain("bg-amber");
   });
 
   it("shows a failed load with Try again instead of an empty presentation list", () => {

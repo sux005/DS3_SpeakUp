@@ -27,11 +27,11 @@ class FakeRecorder {
 
 function choose(file: File) {
   // "Upload audio" before any audio is chosen, "Replace audio" once some is ready.
-  fireEvent.change(screen.getByLabelText(/↑ (Upload|Replace) audio/), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText(/^(Upload|Replace) audio$/), { target: { files: [file] } });
 }
 
 async function beginRecording() {
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "● Record audio" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Record audio" })); });
   await act(async () => { vi.advanceTimersByTime(3000); });
 }
 
@@ -112,7 +112,7 @@ describe("RecorderUploader edge cases", () => {
     expect(FakeRecorder.instances).toHaveLength(1);
     expect(FakeRecorder.instances[0].mimeType).toBe("audio/webm;codecs=opus");
 
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop recording" })); });
     expect(tracks.every((track) => track.stop).valueOf()).toBeTruthy();
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
     expect(screen.getByText("RECORDED · 00:00")).toBeTruthy();
@@ -132,7 +132,7 @@ describe("RecorderUploader edge cases", () => {
 
   it("retries with the browser default format when the selected format fails at start", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "● Record audio" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Record audio" })); });
     FakeRecorder.instances[0].start.mockImplementationOnce(() => {
       throw new DOMException("format unavailable", "NotSupportedError");
     });
@@ -140,13 +140,13 @@ describe("RecorderUploader edge cases", () => {
 
     expect(FakeRecorder.instances).toHaveLength(2);
     expect(FakeRecorder.instances[1].start).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: "■ Stop recording" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Stop recording" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("explains when the microphone becomes unavailable before recording starts", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "● Record audio" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Record audio" })); });
     FakeRecorder.instances[0].start.mockImplementationOnce(() => {
       throw new DOMException("device busy", "NotReadableError");
     });
@@ -158,14 +158,14 @@ describe("RecorderUploader edge cases", () => {
 
   it("can cancel the countdown without saving microphone audio", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "● Record audio" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Record audio" })); });
     expect(screen.getByText("Recording starts in 3…")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel countdown" }));
     await act(async () => { vi.advanceTimersByTime(3000); });
 
     expect(FakeRecorder.instances[0].start).not.toHaveBeenCalled();
     expect(tracks.every((track) => track.stop.mock.calls.length === 1)).toBe(true);
-    expect(screen.getByRole("button", { name: "● Record audio" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record audio" })).toBeTruthy();
   });
 
   it("automatically stops at the configured duration", async () => {

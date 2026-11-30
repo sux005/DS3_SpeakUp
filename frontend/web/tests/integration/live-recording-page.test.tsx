@@ -84,7 +84,7 @@ describe("new attempt live recording", () => {
   it("shows live words and submits the completed recording through the page", async () => {
     vi.useFakeTimers();
     render(<NewAttemptPage />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "● Record audio" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Record audio" })); });
     expect(harness.createRecording).not.toHaveBeenCalled();
     await act(async () => { vi.advanceTimersByTime(3000); });
     expect(harness.createRecording).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("new attempt live recording", () => {
     await act(async () => { FakeRecognition.latest!.say("hello there", false); });
     expect(screen.getByLabelText("Live transcript").textContent).toContain("hello there");
     await act(async () => { FakeRecognition.latest!.say("hello there", true); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Stop recording" })); });
     expect(screen.getByLabelText("Live transcript").textContent).toContain("hello there");
     expect(harness.createRecording).not.toHaveBeenCalled();
 
@@ -107,7 +107,7 @@ describe("new attempt live recording", () => {
   it("uploads a selected file without starting live recognition", async () => {
     render(<NewAttemptPage />);
     const file = new File(["audio"], "speech.wav", { type: "audio/wav" });
-    fireEvent.change(screen.getByLabelText("↑ Upload audio"), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText("Upload audio"), { target: { files: [file] } });
     expect(harness.createRecording).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
 

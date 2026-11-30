@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { pageColumn } from "@/components/PageHeading";
 import { Button, ButtonLink } from "@/components/Button";
-import { Mascot } from "@/components/Mascot";
 import { HomeSkeleton } from "@/components/LoadingSkeleton";
 import { LoadFailed } from "@/components/LoadFailed";
-import { FernCluster, Perch, ValleyBackdrop } from "@/components/Scenery";
+import { DuskScene } from "@/components/DuskScene";
+import { GuideIntro, type GuideMessage } from "@/components/GuideIntro";
+import { rememberReturning, setIntroDone, useIntroDone } from "@/lib/intro";
 import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
@@ -34,6 +35,22 @@ function latestAttempt(take: Take) {
   return { note: `${label} is processing`, href: `/recordings/${take.recording_id}/analyzing`, action: "View status" };
 }
 
+// The guide's introduction: what SpeakUp is for, what comes back, and where to start.
+const GUIDE: GuideMessage[] = [
+  {
+    title: "Hey! Ready to practice together?",
+    body: "Your recording isn’t uploaded until you choose to start a review, so take as many tries as you like first.",
+  },
+  {
+    title: "While you wait",
+    body: "A review usually takes a minute or two, and it keeps going if you leave the page. When it’s ready, every filler and pause is marked so you can jump straight to it.",
+  },
+  {
+    title: "Not sure where to start?",
+    body: "The warm-up gives you an easy topic, like a place you love, with a few points to talk about. Your score becomes the starting point for later practice.",
+  },
+];
+
 export default function Home() {
   const router = useRouter();
   const { projects, recordings, reviews, createProject, createRecording, limits, ready, error, live, loadError, reload } = useAppStore();
@@ -48,12 +65,41 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const pendingProject = useRef<{ name: string; id: string } | null>(null);
   const newPresentationRef = useRef<HTMLElement>(null);
+  const introDone = useIntroDone();
+  // Set when the person asks to see the introduction again, so focus moves into it.
+  const [replaying, setReplaying] = useState(false);
+  const replayRef = useRef<HTMLButtonElement>(null);
+  const [focusReplay, setFocusReplay] = useState(false);
 
   useEffect(() => {
     if (!creating) return;
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     newPresentationRef.current?.scrollIntoView?.({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });
   }, [creating]);
+
+  // After the introduction closes, focus goes to the control that brings it back,
+  // instead of being lost with the removed box.
+  useEffect(() => {
+    if (!focusReplay) return;
+    replayRef.current?.focus();
+    queueMicrotask(() => setFocusReplay(false));
+  }, [focusReplay]);
+
+  // Once there are presentations, the next first paint should use the compact hero.
+  useEffect(() => {
+    if (ready && projects.some((project) => project.project_id !== EXAMPLE_PROJECT_ID)) rememberReturning();
+  }, [ready, projects]);
+
+  function finishIntro() {
+    setIntroDone(true);
+    setReplaying(false);
+    setFocusReplay(true);
+  }
+
+  // Replaying is for this visit only: the saved "finished" state stays.
+  function replayIntro() {
+    setReplaying(true);
+  }
 
   // Cancel hides the recorder, which would drop a take, so it asks first.
   function cancelCreating() {
@@ -85,46 +131,60 @@ export default function Home() {
     })
     .sort((a, b) => b.touched.localeCompare(a.touched));
   const [recent, ...others] = presentations;
-  const firstVisit = ready && presentations.length === 0;
+  // A failed load is not a first visit: the error and Retry come first.
+  const firstVisit = ready && !loadError && presentations.length === 0;
   const latest = recent?.last && latestAttempt(recent.last);
+  const quietEmpty = ready && !loadError && !recent && !signedOut;
+  // A first visit with nothing to list or explain below the hero skips the empty band.
+  const nothingBelowHero = quietEmpty && !creating && !exampleProject && !scored && !error && live;
+
+  // Newcomers see the introduction until they finish or skip it; anyone can replay it.
+  const showGuide = replaying || (introDone === false && firstVisit);
+  // Keep the tall hero while presentations load for someone who may be new, so it doesn't jump.
+  const tallHero = showGuide || (!ready && introDone === false);
 
   return (
     <main className="flex w-full flex-col">
-      {/* The valley runs edge to edge behind the heading. It is taller on a first visit,
-          and steps back once there are presentations to get to. */}
-      <div className="relative isolate w-full">
-        <ValleyBackdrop className="-z-10" />
-        <div className={`${pageColumn} relative`}>
-          <div className={`flex max-w-xl flex-col items-start gap-4 ${firstVisit ? "pt-12 pb-[270px] md:pt-20 md:pb-[190px]" : "pt-9 pb-[250px] md:pt-12 md:pb-[160px]"}`}>
-            <p className="font-mono text-xs text-teal">{live ? "LIVE SYNC" : "LOCAL DEMO"}</p>
-            {firstVisit && <p className="font-display text-6xl font-bold leading-none tracking-tight text-ink md:text-7xl">SpeakUp</p>}
-            <h1 className={`font-display font-bold tracking-tight text-ink ${firstVisit ? "text-3xl" : "text-4xl md:text-5xl"}`}>Practice your next presentation</h1>
-            <p className="text-[17px] text-ink">
-              Record a talk, read it back as a transcript, and see your pace, filler words and pauses, with feedback for your next take.
+      {/* The dusk jungle runs edge to edge. It is taller on a first visit, with the
+          guide in the clearing, and steps back once there are presentations. */}
+      <section aria-labelledby="home-heading" data-surface="dark" className="relative isolate w-full overflow-hidden border-b-2 border-outline bg-night">
+        <DuskScene eager className="-z-20" position={showGuide ? "50% 45%" : "50% 38%"} />
+        {/* A navy wash behind the text keeps it readable across every crop of the artwork. */}
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-night/85 via-night/25 to-night/85 md:bg-linear-to-r md:from-night/90 md:via-night/50 md:to-night/0" />
+        <div className={`${pageColumn} flex flex-col gap-8 ${tallHero ? "min-h-[min(46rem,calc(100svh-4rem))] justify-between pt-12 pb-8 md:pt-20 md:pb-10" : introDone === null ? "hero-pending pt-12 pb-8 md:pt-20 md:pb-10" : "pt-6 pb-6 md:pt-14 md:pb-14"}`}>
+          <div className="flex max-w-xl flex-col items-start gap-4">
+            <h1 id="home-heading" className={`font-pixel leading-[1.05] font-bold text-cream ${firstVisit ? "text-[2.6rem] md:text-6xl" : "text-[2rem] md:text-5xl"}`}>Practice your next presentation</h1>
+            {/* Returning visitors on phones go straight to their presentations below. */}
+            <p className={`text-[17px] text-cream/90 md:block md:text-lg ${firstVisit ? "" : "hidden"}`}>
+              Record or upload a talk. SpeakUp gives you a transcript and measures your pace, filler words and pauses, with every moment ready to replay.
             </p>
-            <div className="flex flex-wrap gap-3">
-              <Button variant={recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
+            <div className="flex flex-wrap items-center gap-3">
+              {firstVisit && <ButtonLink href="/practice">Try a 2-minute practice speech</ButtonLink>}
+              <Button variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
                 {creating ? "Cancel" : "+ New presentation"}
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice">2-minute practice</ButtonLink>}
             </div>
+            <div className="flex flex-wrap items-center gap-x-5 text-[15px] font-semibold">
+              <Link href="/how-it-works" className="nav-link gap-1.5 text-cream underline-offset-4">How it works <span aria-hidden="true">→</span></Link>
+              {introDone !== null && !showGuide && (
+                <button ref={replayRef} type="button" onClick={replayIntro} className="nav-link cursor-pointer text-cream/85 underline-offset-4">
+                  Replay the intro
+                </button>
+              )}
+            </div>
           </div>
-          <Perch className={`absolute right-2 bottom-[44px] sm:right-6 lg:right-8 ${firstVisit ? "w-[270px] md:w-[400px] lg:w-[480px]" : "w-[250px] md:w-[340px] lg:w-[420px]"}`}>
-            {firstVisit && (
-              // Below sm the bubble overlapped "+ New presentation"; the mascot stays, the bubble is decorative.
-              <p className="speech-bubble speech-bubble-down absolute bottom-full left-1/2 mb-4 hidden w-max max-w-[14rem] -translate-x-1/2 sm:block">Ready when you are.</p>
-            )}
-            <Mascot flip className="w-full" sizes="(min-width: 1024px) 300px, 200px" />
-          </Perch>
+          {showGuide && (
+            <div className="max-w-4xl">
+              <GuideIntro messages={GUIDE} onFinish={finishIntro} focusOnOpen={replaying} />
+            </div>
+          )}
         </div>
-      </div>
+      </section>
 
-      <div className={`${pageColumn} relative flex flex-col items-start gap-8 pb-4`}>
-        {/* One plant in front of everything ties the scene to the content below it. */}
-        <FernCluster className="pointer-events-none absolute -top-[98px] -left-4 z-20 w-28 md:-left-12 md:w-36" />
-
+      <div className={`${pageColumn} relative flex flex-col items-start gap-8 pt-8 pb-4 ${nothingBelowHero ? "hidden" : ""}`}>
         {creating && (
-          <section ref={newPresentationRef} id="new-presentation" className="relative z-10 -mt-8 flex w-full flex-col gap-5 rounded-2xl border-2 border-outline bg-card p-6">
+          <section ref={newPresentationRef} id="new-presentation" className="relative z-10 flex w-full flex-col gap-5 rounded-lg border-2 border-outline bg-card p-6">
             <div>
               <h2 className="font-display text-2xl font-bold text-ink">Start with your audio</h2>
               <p className="mt-1.5 text-muted">Upload a file or record now. We’ll create the presentation when you start the review.</p>
@@ -132,7 +192,7 @@ export default function Home() {
             <label className="flex max-w-xl flex-col gap-2 font-semibold text-ink">
               Presentation title (optional)
               <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
-                className="rounded-xl border-2 border-line bg-background p-3 text-base font-normal" placeholder="We’ll use today’s date if you skip this" />
+                className="rounded-md border-2 border-line bg-background p-3 text-base font-normal" placeholder="We’ll use today’s date if you skip this" />
             </label>
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}
@@ -142,17 +202,8 @@ export default function Home() {
           </section>
         )}
 
-        {firstVisit && (
-          <section aria-labelledby="warm-up-heading" className="relative z-10 flex w-full flex-col items-start gap-3 rounded-2xl border-2 border-outline bg-card p-6 md:p-7">
-            <p className="label">New here? Start with a warm-up</p>
-            <h2 id="warm-up-heading" className="font-display text-2xl font-bold text-ink">Give a 2-minute practice speech</h2>
-            <p className="max-w-2xl text-muted">We’ll give you an easy topic and a few points to talk about. Your score becomes the starting point that later practice is compared against.</p>
-            <ButtonLink href="/practice">Try a 2-minute practice speech</ButtonLink>
-          </section>
-        )}
-
         {exampleProject && (
-          <section aria-labelledby="examples-heading" className="relative z-10 w-full rounded-2xl border-2 border-outline bg-card p-6 md:p-7">
+          <section aria-labelledby="examples-heading" className="relative z-10 w-full rounded-lg border-2 border-outline bg-card p-6 md:p-7">
             <p className="label">Explore before you record</p>
             <h2 id="examples-heading" className="mt-2 font-display text-2xl font-bold text-ink">Example speeches</h2>
             <p className="mt-2 max-w-2xl text-muted">Hear a stronger delivery and one with clear areas to improve. Open either detailed review to see how SpeakUp explains pace, filler words, and pauses.</p>
@@ -160,24 +211,28 @@ export default function Home() {
           </section>
         )}
 
-        <section aria-labelledby="presentations-heading" className={`flex w-full flex-col gap-6 ${creating ? "" : "-mt-8"}`}>
-          <h2 id="presentations-heading" className={recent ? "sr-only" : "pt-10 font-display text-[28px] font-bold text-ink"}>Your presentations</h2>
+        <section aria-labelledby={quietEmpty ? undefined : "presentations-heading"} className="flex w-full flex-col gap-6">
+          {/* A first visit has nothing to list yet: the hero's two starting paths are the next step. */}
+          {!quietEmpty && <h2 id="presentations-heading" className={recent ? "sr-only" : "font-display text-[28px] font-bold text-ink"}>Your presentations</h2>}
           {/* A failed load gets its own screen with Retry; this line is for other errors, such as a failed save. */}
           {error && error !== loadError && <p className="text-sm text-rust" role="alert">{error}</p>}
           {!ready ? <HomeSkeleton label={live ? "Loading presentations…" : "Loading local presentations…"} /> : loadError ? (
             <LoadFailed message={loadError} onRetry={reload} />
           ) : !recent ? (
-            <div className="flex flex-col gap-1">
-              <p className="text-lg font-semibold text-ink">{signedOut ? "Sign in to see your presentations." : "No presentations yet."}</p>
-              <p className="text-muted">{signedOut ? "Your recordings and scores are saved to your account, so you can track progress over time." : "Create one to start practicing."}</p>
-            </div>
+            signedOut && (
+              <div className="flex flex-col gap-1">
+                <p className="text-lg font-semibold text-ink">Sign in to see your presentations.</p>
+                <p className="text-muted">Your recordings and scores are saved to your account, so you can track progress over time.</p>
+              </div>
+            )
           ) : (
             <>
-              <article className="relative z-10 flex w-full flex-col gap-5 rounded-2xl border-2 border-outline bg-card p-6 md:flex-row md:items-end md:justify-between md:p-7">
+              {/* The returning visitor's main task, in the same framed navy panel as the guide. */}
+              <article data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-5 rounded-md p-6 md:flex-row md:items-end md:justify-between md:p-7">
                 <div className="flex min-w-0 flex-col gap-2">
-                  <p className="label">Pick up where you left off</p>
-                  <h3 className="font-display text-3xl font-bold break-words text-ink">{recent.project.project_title}</h3>
-                  <p className="flex flex-wrap items-center gap-x-2 text-[15px] text-muted">
+                  <p className="label text-mint">Pick up where you left off</p>
+                  <h3 className="text-[26px] leading-tight font-bold break-words text-cream">{recent.project.project_title}</h3>
+                  <p className="flex flex-wrap items-center gap-x-2 text-[15px] text-cream/85">
                     <span>{recent.attempts} {recent.attempts === 1 ? "attempt" : "attempts"}</span>
                     {recent.last && latest && (
                       <>
@@ -186,7 +241,7 @@ export default function Home() {
                         <span aria-hidden="true">·</span>
                         <span>{latest.note}</span>
                         {latest.href && (
-                          <Link href={latest.href} className="font-semibold text-teal underline decoration-2 underline-offset-4">{latest.action}</Link>
+                          <Link href={latest.href} className="font-semibold text-amber underline decoration-2 underline-offset-4">{latest.action}</Link>
                         )}
                       </>
                     )}
@@ -202,9 +257,9 @@ export default function Home() {
               {others.length > 0 && (
                 <div className="flex w-full flex-col gap-3">
                   <h2 className="font-display text-2xl font-bold text-ink">Other presentations</h2>
-                  <ul className="w-full overflow-hidden rounded-2xl border-2 border-line bg-card">
+                  <ul className="w-full border-y-2 border-line">
                     {others.map(({ project, attempts, last }) => (
-                      <li key={project.project_id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t-2 border-line px-5 py-3.5 first:border-t-0">
+                      <li key={project.project_id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t-2 border-line py-3.5 first:border-t-0">
                         <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-baseline gap-x-3">
                           <h3 className="text-[17px] font-bold break-words text-ink">{project.project_title}</h3>
                           <p className="flex flex-wrap gap-x-2 text-sm text-muted">
@@ -232,7 +287,8 @@ export default function Home() {
               .
             </p>
           )}
-          {signedOut ? <p className="text-sm text-muted">Sign in to save your recordings and scores to your SpeakUp account.</p>
+          {/* Without presentations, the section above already asks a signed-out visitor to sign in. */}
+          {signedOut ? recent && <p className="text-sm text-muted">Sign in to save your recordings and scores to your SpeakUp account.</p>
             : !live && <p className="text-sm text-muted">Local demo data stays in this browser. AWS sign-in and sync are not connected.</p>}
         </div>
       </div>

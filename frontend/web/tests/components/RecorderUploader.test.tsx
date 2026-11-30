@@ -6,7 +6,7 @@ const createObjectURL = vi.fn(() => "blob:preview");
 const revokeObjectURL = vi.fn();
 
 function choose(file: File) {
-  fireEvent.change(screen.getByLabelText("↑ Upload audio"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Upload audio"), { target: { files: [file] } });
 }
 
 describe("RecorderUploader", () => {
@@ -109,7 +109,7 @@ describe("RecorderUploader", () => {
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined });
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "● Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("does not support microphone recording");
   });
@@ -122,7 +122,7 @@ describe("RecorderUploader", () => {
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "● Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Microphone access was unavailable"));
   });

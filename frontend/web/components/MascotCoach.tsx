@@ -2,15 +2,18 @@ import type { ReactNode } from "react";
 import { Mascot, type MascotState } from "@/components/Mascot";
 
 /**
- * The mascot in a supporting role beside a task, with an optional speech
- * bubble: beside it on phones, above it on wider screens. The bubble is
- * ordinary text, so it is read out and resizes like any other.
+ * The guide in a supporting role beside a task: its framed portrait, with an
+ * optional speech bubble beside it on phones and above it on wider screens.
+ * The bubble is ordinary text, so it is read out and resizes like any other.
  */
 export function MascotCoach({ state, children }: { state: MascotState; children?: ReactNode }) {
   return (
-    <div className="flex shrink-0 items-center justify-end gap-4 md:w-52 md:flex-col md:justify-start md:gap-5">
+    // On phones the portrait only appears with something to say, so it never sits alone above the controls.
+    <div className={`order-first flex shrink-0 items-center justify-end gap-4 md:order-none md:flex md:w-48 md:flex-col md:justify-start md:gap-5 ${children ? "" : "max-md:hidden"}`}>
       {children && <p className="speech-bubble min-w-0 flex-1 md:flex-none">{children}</p>}
-      <Mascot state={state} flip className="w-24 shrink-0 md:w-36" />
+      <div aria-hidden="true" className="frame-portrait w-24 shrink-0 p-1.5 md:w-40 md:p-2">
+        <Mascot state={state} flip className="w-full" sizes="160px" />
+      </div>
     </div>
   );
 }
