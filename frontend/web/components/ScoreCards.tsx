@@ -1,6 +1,6 @@
 "use client";
 
-// One concise card per scored metric: the measured value and unit, the score
+// One column per scored metric, in a single ruled strip: the measured value and unit, the score
 // out of 4, the target, and one line of interpretation. That line is the
 // coaching category when the backend sent one and it agrees with the measurement;
 // otherwise the plain difference from the target, labelled as measured. The definition, the rubric tip and
@@ -42,7 +42,7 @@ function details(metric: MetricKey, metrics: AnalysisMetrics): string[] {
   return [];
 }
 
-function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metrics: AnalysisMetrics; coaching?: FeedbackCategory }) {
+function ScoreCard({ metric, metrics, coaching, tour }: { metric: RubricMetric; metrics: AnalysisMetrics; coaching?: FeedbackCategory; tour?: string }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const score = rubricScore(metrics, metric.key);
@@ -51,11 +51,11 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
   const [count, ...moreCounts] = details(metric.key, metrics);
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border-2 border-line bg-card p-5 sm:p-6" aria-labelledby={`${panelId}-title`}>
+    <article data-tour={tour} className="flex flex-col gap-3 border-line py-5 not-first:border-t-2 lg:px-6 lg:first:pl-0 lg:last:pr-0 lg:not-first:border-t-0 lg:not-first:border-l-2" aria-labelledby={`${panelId}-title`}>
       <h3 id={`${panelId}-title`} className="font-display text-xl font-bold text-ink">{metric.title}</h3>
 
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-4xl font-bold text-ink tabular-nums">{value}</span>
+        <span className="text-[2rem] leading-none font-bold text-ink tabular-nums">{value}</span>
         <span className="text-[15px] text-muted">{display.unit}</span>
       </p>
 
@@ -134,9 +134,10 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
 
 export function ScoreCards({ metrics, categories }: { metrics: AnalysisMetrics; categories?: CoachingCategories }) {
   return (
-    <div className="grid w-full gap-4 lg:grid-cols-3">
+    // A compact strip of the three measurements, not three separate cards.
+    <div className="grid w-full border-y-2 border-line lg:grid-cols-3">
       {rubric.map((metric) => (
-        <ScoreCard key={metric.key} metric={metric} metrics={metrics} coaching={trustedCoaching(metric.key, metrics, categories?.[categoryFor[metric.key]])} />
+        <ScoreCard key={metric.key} tour={metric.key === rubric[0].key ? "scores" : undefined} metric={metric} metrics={metrics} coaching={trustedCoaching(metric.key, metrics, categories?.[categoryFor[metric.key]])} />
       ))}
     </div>
   );

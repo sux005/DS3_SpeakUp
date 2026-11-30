@@ -9,6 +9,7 @@ import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { MascotCoach } from "@/components/MascotCoach";
 import { guideLine } from "@/lib/recorder-bubble";
+import { ContextTips, RECORDER_TIPS } from "@/components/Walkthrough";
 import { RecorderUploader, type RecorderError, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
@@ -66,6 +67,7 @@ function NewAttemptContent() {
         </div>
         <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>
+      <ContextTips area="recorder" steps={RECORDER_TIPS} ready={status === "idle"} />
 
     </PageShell>
   );

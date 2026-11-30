@@ -10,8 +10,8 @@ import { LoadFailed } from "@/components/LoadFailed";
 import { DuskScene } from "@/components/DuskScene";
 import { MascotCoach } from "@/components/MascotCoach";
 import { guideLine } from "@/lib/recorder-bubble";
-import { GuideIntro, type GuideMessage } from "@/components/GuideIntro";
-import { rememberReturning, setIntroDone, useIntroDone } from "@/lib/intro";
+import { Coachmarks, ContextTips, RECORDER_TIPS, WelcomeDialog, type CoachStep, type GuideMessage } from "@/components/Walkthrough";
+import { finishWelcome, rememberReturning, replayWalkthrough, skipWelcome, useTour } from "@/lib/tour";
 import { RecorderUploader, type RecorderError, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
@@ -37,26 +37,47 @@ function latestAttempt(take: Take) {
   return { note: `${label} is processing`, href: `/recordings/${take.recording_id}/analyzing`, action: "View status" };
 }
 
-// The guide's introduction: what SpeakUp is for, what comes back, and where to start.
-const GUIDE: GuideMessage[] = [
+// The welcome: what SpeakUp is for and how a practice goes. Then the home
+// coachmarks point at the real starting controls. Nothing here records,
+// asks for the microphone or creates anything.
+const WELCOME: GuideMessage[] = [
   {
-    title: "Hey! Ready to practice together?",
-    body: "Your recording isn’t uploaded until you choose to start a review, so take as many tries as you like first.",
+    title: "Hi! I’m your practice guide.",
+    body: "SpeakUp helps you rehearse a presentation out loud. Record or upload a talk, and you get a transcript plus your pace, filler words and pauses.",
   },
   {
-    title: "While you wait",
-    body: "A review usually takes a minute or two, and it keeps going if you leave the page. When it’s ready, every filler and pause is marked so you can jump straight to it.",
+    title: "How a practice goes",
+    body: "Record, listen back, then submit. A minute or two later you can replay every filler and pause, and try again. I won’t start anything for you.",
+  },
+];
+
+const HOME_STEPS: CoachStep[] = [
+  {
+    target: "start-practice",
+    title: "Guided practice",
+    body: "Start here for a first score. You get an easy topic, a few points to cover and up to two minutes.",
   },
   {
-    title: "Not sure where to start?",
-    body: "The warm-up gives you an easy topic, like a place you love, with a few points to talk about. Your score becomes the starting point for later practice.",
+    target: "new-presentation",
+    title: "Your own presentation",
+    body: "Record or upload your real talk. Each time you practice it again, it becomes a new attempt you can compare.",
+  },
+  {
+    target: "nav-presentations",
+    title: "Your presentations",
+    body: "Everything you record is kept under My presentations, with each attempt and its results.",
+  },
+  {
+    target: "how-it-works",
+    title: "Want the details?",
+    body: "How it works walks through each step, and the Rubric explains every score. When you open a recorder or your first results, I’ll point out what’s there.",
   },
 ];
 
 export default function Home() {
   const router = useRouter();
   const { projects, recordings, reviews, createProject, createRecording, limits, ready, error, live, loadError, reload } = useAppStore();
-  const { configured: accounts, user } = useAuth();
+  const { configured: accounts, user, signInOpen } = useAuth();
   const requireSignIn = useRequireSignIn();
   const signedOut = accounts && !user;
   const exampleProject = projects.find((project) => project.project_id === EXAMPLE_PROJECT_ID);
@@ -68,11 +89,12 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const pendingProject = useRef<{ name: string; id: string } | null>(null);
   const newPresentationRef = useRef<HTMLElement>(null);
-  const introDone = useIntroDone();
-  // Set when the person asks to see the introduction again, so focus moves into it.
+  const tour = useTour();
+  // "Replay walkthrough" opens the welcome even for someone with presentations.
   const [replaying, setReplaying] = useState(false);
-  const replayRef = useRef<HTMLButtonElement>(null);
-  const [focusReplay, setFocusReplay] = useState(false);
+  // After the welcome, the coachmarks on this page.
+  const [coaching, setCoaching] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!creating) return;
@@ -80,27 +102,35 @@ export default function Home() {
     newPresentationRef.current?.scrollIntoView?.({ behavior: reducedMotion ? "instant" : "smooth", block: "center" });
   }, [creating]);
 
-  // After the introduction closes, focus goes to the control that brings it back,
-  // instead of being lost with the removed box.
-  useEffect(() => {
-    if (!focusReplay) return;
-    replayRef.current?.focus();
-    queueMicrotask(() => setFocusReplay(false));
-  }, [focusReplay]);
-
   // Once there are presentations, the next first paint should use the compact hero.
   useEffect(() => {
     if (ready && projects.some((project) => project.project_id !== EXAMPLE_PROJECT_ID)) rememberReturning();
   }, [ready, projects]);
 
-  function finishIntro() {
-    setIntroDone(true);
+  function startCoaching() {
+    finishWelcome();
     setReplaying(false);
-    setFocusReplay(true);
+    setCoaching(true);
   }
 
-  // Replaying is for this visit only: the saved "finished" state stays.
-  function replayIntro() {
+  // Skipping returns focus to the page heading, the top of what was behind the welcome.
+  function skip() {
+    skipWelcome();
+    setReplaying(false);
+    setCoaching(false);
+    queueMicrotask(() => headingRef.current?.focus());
+  }
+
+  // Finishing the tips leaves focus on the first way to start practicing.
+  function endCoaching(how: "finished" | "skipped") {
+    setCoaching(false);
+    if (how === "skipped") skipWelcome();
+    queueMicrotask(() => (document.querySelector<HTMLElement>('[data-tour="start-practice"]') ?? headingRef.current)?.focus());
+  }
+
+  function replay() {
+    replayWalkthrough();
+    setCoaching(false);
     setReplaying(true);
   }
 
@@ -156,49 +186,46 @@ export default function Home() {
   // A first visit with nothing to list or explain below the hero skips the empty band.
   const nothingBelowHero = quietEmpty && !creating && !exampleProject && !scored && !error && live;
 
-  // Newcomers see the introduction until they finish or skip it; anyone can replay it.
-  const showGuide = replaying || (introDone === false && firstVisit);
-  // Keep the tall hero while presentations load for someone who may be new, so it doesn't jump.
-  const tallHero = showGuide || (!ready && introDone === false);
+  // The welcome opens for a first visit (or a replay), never over an open recorder,
+  // a take in progress or the sign-in window.
+  const showWelcome = tour?.welcome === "pending" && (firstVisit || replaying) && !creating && recorderStatus === "idle" && !signInOpen && !coaching;
 
   return (
     <main className="flex w-full flex-col">
-      {/* The dusk jungle runs edge to edge. It is taller on a first visit, with the
-          guide in the clearing, and steps back once there are presentations. */}
+      {/* The dusk jungle runs edge to edge. It is taller on a first visit and steps
+          back once there are presentations. */}
       <section aria-labelledby="home-heading" data-surface="dark" className="relative isolate w-full overflow-hidden border-b-2 border-outline bg-night">
-        <DuskScene eager className="-z-20" position={showGuide ? "50% 45%" : "50% 38%"} />
+        <DuskScene eager className="-z-20" position="50% 40%" />
         {/* A navy wash behind the text keeps it readable across every crop of the artwork. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-night/85 via-night/25 to-night/85 md:bg-linear-to-r md:from-night/90 md:via-night/50 md:to-night/0" />
-        <div className={`${pageColumn} flex flex-col gap-8 ${tallHero ? "min-h-[min(46rem,calc(100svh-4rem))] justify-between pt-12 pb-8 md:pt-20 md:pb-10" : introDone === null ? "hero-pending pt-12 pb-8 md:pt-20 md:pb-10" : "pt-6 pb-6 md:pt-14 md:pb-14"}`}>
+        <div className={`${pageColumn} flex flex-col gap-8 ${firstVisit ? "pt-12 pb-14 md:pt-24 md:pb-28" : "pt-6 pb-6 md:pt-14 md:pb-14"}`}>
           <div className="flex max-w-xl flex-col items-start gap-4">
-            <h1 id="home-heading" className={`font-pixel leading-[1.05] font-bold text-cream ${firstVisit ? "text-[2.6rem] md:text-6xl" : "text-[2rem] md:text-5xl"}`}>Practice your next presentation</h1>
+            <h1 id="home-heading" ref={headingRef} tabIndex={-1} className={`outline-none font-pixel leading-[1.05] font-bold text-cream ${firstVisit ? "text-[2.6rem] md:text-6xl" : "text-[2rem] md:text-5xl"}`}>Practice your next presentation</h1>
             {/* Returning visitors on phones go straight to their presentations below. */}
             <p className={`text-[17px] text-cream/90 md:block md:text-lg ${firstVisit ? "" : "hidden"}`}>
               Record or upload a talk. SpeakUp gives you a transcript and measures your pace, filler words and pauses, with every moment ready to replay.
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              {firstVisit && <ButtonLink href="/practice">Try a 2-minute practice speech</ButtonLink>}
-              <Button ref={newPresentationButtonRef} variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
+              {firstVisit && <ButtonLink href="/practice" data-tour="start-practice">Try a 2-minute practice speech</ButtonLink>}
+              <Button ref={newPresentationButtonRef} data-tour="new-presentation" variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
                 {creating ? "Cancel" : "+ New presentation"}
               </Button>
-              {!firstVisit && <ButtonLink variant="secondary" href="/practice">2-minute practice</ButtonLink>}
+              {!firstVisit && <ButtonLink variant="secondary" href="/practice" data-tour="start-practice">2-minute practice</ButtonLink>}
             </div>
             <div className="flex flex-wrap items-center gap-x-5 text-[15px] font-semibold">
-              <Link href="/how-it-works" className="nav-link gap-1.5 text-cream underline-offset-4">How it works <span aria-hidden="true">→</span></Link>
-              {introDone !== null && !showGuide && (
-                <button ref={replayRef} type="button" onClick={replayIntro} className="nav-link cursor-pointer text-cream/85 underline-offset-4">
-                  Replay the intro
+              <Link href="/how-it-works" data-tour="how-it-works" className="nav-link gap-1.5 text-cream underline-offset-4">How it works <span aria-hidden="true">→</span></Link>
+              {tour !== null && !showWelcome && !coaching && !creating && (
+                <button type="button" onClick={replay} className="nav-link cursor-pointer text-cream/85 underline-offset-4">
+                  Replay walkthrough
                 </button>
               )}
             </div>
           </div>
-          {showGuide && (
-            <div className="max-w-4xl">
-              <GuideIntro messages={GUIDE} onFinish={finishIntro} focusOnOpen={replaying} />
-            </div>
-          )}
         </div>
       </section>
+      {showWelcome && <WelcomeDialog messages={WELCOME} onStart={startCoaching} onSkip={skip} />}
+      {coaching && <Coachmarks steps={HOME_STEPS} onDone={endCoaching} label="Walkthrough" />}
+      <ContextTips area="recorder" steps={RECORDER_TIPS} ready={creating && recorderStatus === "idle" && !signInOpen && !coaching && !showWelcome} />
 
       <div className={`${pageColumn} relative flex flex-col items-start gap-8 pt-8 pb-4 ${nothingBelowHero ? "hidden" : ""}`}>
         {creating && (
@@ -234,7 +261,7 @@ export default function Home() {
         )}
 
         {exampleProject && (
-          <section aria-labelledby="examples-heading" className="relative z-10 w-full rounded-lg border-2 border-outline bg-card p-6 md:p-7">
+          <section aria-labelledby="examples-heading" className="relative z-10 w-full border-t-2 border-line pt-6">
             <p className="label">Explore before you record</p>
             <h2 id="examples-heading" className="mt-2 font-display text-2xl font-bold text-ink">Example speeches</h2>
             <p className="mt-2 max-w-2xl text-muted">Hear a stronger delivery and one with clear areas to improve. Open either detailed review to see how SpeakUp explains pace, filler words, and pauses.</p>

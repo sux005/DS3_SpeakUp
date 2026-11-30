@@ -202,10 +202,46 @@ body {
   background: linear-gradient(180deg, #1b2350 0%, #3a3266 45%, #1a2a24 72%, #11161f 100%);
 }
 
-/* Before the page knows whether someone is new (the prerendered HTML), the inline
-   script in app/layout.tsx marks it, so the home hero starts at its final height. */
-:root[data-intro="new"] .hero-pending {
-  min-height: min(46rem, calc(100svh - 4rem));
+/* ---- Walkthrough ----
+   The control a coachmark is describing: outlined, still fully usable. */
+[data-tour-active="true"] {
+  outline: 3px solid var(--color-amber);
+  outline-offset: 4px;
+  border-radius: 0.375rem;
+}
+/* While a guide panel is docked, anything scrolled into view (a coachmark's
+   control, or a control reached with Tab) stays clear of it and of the sticky header. */
+/* One guide at a time: a recorder's own guide steps back while the tips panel speaks. */
+:root:has(.coachmark) [data-guide-coach] {
+  display: none;
+}
+:root:has(.coachmark) {
+  scroll-padding-top: 7rem;
+  scroll-padding-bottom: calc(var(--coach-height, 14rem) + 1.5rem);
+}
+/* The welcome dims the page behind it; the native dialog makes it inert. */
+.walkthrough-dialog::backdrop {
+  background: rgb(14 19 39 / 0.55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The guide arrives, and bobs slightly while its words appear. Nothing loops after that. */
+  .walkthrough-dialog[open], .coachmark {
+    animation: guide-enter 220ms var(--ease-out);
+  }
+  .guide-talking {
+    animation: guide-talk 0.9s ease-in-out infinite;
+  }
+  [data-tour-active="true"] {
+    transition: outline-offset 200ms var(--ease-out);
+  }
+}
+@keyframes guide-enter {
+  from { opacity: 0; translate: 0 10px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes guide-talk {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
 }
 
 /* A framed navy panel, like the guide's dialogue box in the artwork: a cream

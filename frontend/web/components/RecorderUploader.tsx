@@ -958,18 +958,18 @@ export function RecorderUploader({
   );
 
   return (
-    <section className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
+    <section data-tour="recorder" className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
       {/* Each control sits with the limits that apply to it. Once audio is ready,
           these move below the preview as secondary actions. */}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
-          <button ref={recordButtonRef} type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
+          <button ref={recordButtonRef} type="button" data-tour="record" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
             {preparing ? "Opening microphone…" : recording ? <><Icon name="stop" />Stop recording</> : countdown !== null ? "Cancel countdown" : <><Icon name="record" />Record audio</>}
           </button>
           {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? <><Icon name="play" />Resume recording</> : <><Icon name="pause" />Pause recording</>}</button>}
         </div>
         {allowUpload && <div className="flex flex-col items-start gap-2">
-          <label className={`${buttonClass("secondary")} has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-55`}>
+          <label data-tour="upload" className={`${buttonClass("secondary")} has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-55`}>
             <Icon name="upload" />Upload audio
             <input
               type="file"
@@ -1041,7 +1041,7 @@ export function RecorderUploader({
         </div>
       )}
       {/* With nothing recorded or chosen, an error replaces the "ready" line instead of contradicting it. */}
-      {countdown === null && !(error && !selected && !recording && !preparing) && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
+      {countdown === null && !(error && !selected && !recording && !preparing) && <p data-tour="recorder-status" className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
         {recording && !paused && <span aria-hidden="true" className="recording-dot size-2.5 shrink-0 rounded-full bg-[#ff6b5e]" />}
         <span>{statusText}</span>
       </p>}

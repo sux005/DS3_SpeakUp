@@ -176,7 +176,7 @@ export function EvidenceList({ review, metrics, canSeek, onSeek }: {
   );
 }
 
-/** The one thing to practise next, with where the advice came from. */
+/** The one thing to practice next, with where the advice came from. */
 export function NextStep({ review, metrics, practiceHref }: {
   review: RecordingReview;
   metrics?: AnalysisMetrics;
@@ -184,7 +184,7 @@ export function NextStep({ review, metrics, practiceHref }: {
 }) {
   const step = buildNextStep(review, metrics);
   return (
-    <section aria-labelledby="next-step-heading" className="flex w-full flex-col gap-4 border-y-2 border-line py-6 md:flex-row md:items-center md:justify-between md:gap-8">
+    <section aria-labelledby="next-step-heading" data-tour="next-step" className="flex w-full flex-col gap-4 border-y-2 border-line py-6 md:flex-row md:items-center md:justify-between md:gap-8">
       <div className="flex min-w-0 flex-col gap-1.5">
         <h2 id="next-step-heading" className="font-display text-2xl font-bold text-ink">Your next practice step</h2>
         <p className="text-[17px] text-ink">{step.text}</p>
