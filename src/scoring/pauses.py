@@ -25,6 +25,7 @@ MERGE_GAP_SECONDS = 0.3
 
 
 def longer_than(intervals: Iterable[Interval], minimum: float = MINIMUM_PAUSE_SECONDS) -> list[Interval]:
+    """Keep only intervals at least ``minimum`` seconds long (0.3 s by default)."""
     return [(start, end) for start, end in intervals if end - start >= minimum - 1e-9]
 
 
@@ -43,6 +44,7 @@ def gaps_between(spans: Iterable[Interval], total: float | None = None) -> list[
 
 
 def intersect(first: Sequence[Interval], second: Sequence[Interval]) -> list[Interval]:
+    """Return the sorted overlaps between every interval in ``first`` and ``second``."""
     out = []
     for start_a, end_a in first:
         for start_b, end_b in second:

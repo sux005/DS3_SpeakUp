@@ -49,6 +49,7 @@ def _degrade(clean: np.ndarray, sample_rate: int) -> np.ndarray:
 
 
 def main() -> int:
+    """Run the script from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, help="Optional clean speech WAV")
     parser.add_argument(

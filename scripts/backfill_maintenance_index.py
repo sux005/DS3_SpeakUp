@@ -28,6 +28,8 @@ CURSOR_ID = "maintenance-backfill"
 
 @dataclass
 class BackfillResult:
+    """Counts of what one backfill run scanned, wrote and skipped."""
+
     scanned: int = 0
     indexed: int = 0
     admissions: int = 0
@@ -161,6 +163,7 @@ def backfill(
     scan_state: dict[str, Any] = {"last_key": None}
 
     def iter_items():
+        """Yield recordings page by page, remembering where the scan stopped."""
         page_start = start_key
         while True:
             items, page_last_key = _scan_page(recordings, page_size, page_start)
@@ -252,6 +255,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    """Run the backfill from the command line and return the exit code."""
     parser = _parser()
     args = parser.parse_args()
     if args.region != SELECTED_REGION:
