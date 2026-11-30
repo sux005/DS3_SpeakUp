@@ -7,14 +7,13 @@ export default function RubricPage() {
   return (
     <PageShell>
       <PageHeading
-        crumb="HOW SCORING WORKS"
         title="The Rubric"
         subtitle={`Each recording gets a score from 0 to 4 on three parts of delivery. Recordings need at least ${minimumSpeakingSeconds} seconds of speaking time to be scored: the time from the first word to the last, minus pauses.`}
       />
 
-      <div className="grid w-full gap-5 lg:grid-cols-3">
+      <div className="grid w-full gap-5 lg:grid-cols-3 lg:grid-rows-[auto_auto] lg:gap-y-0">
         {rubric.map((metric) => (
-          <section key={metric.key} className="flex flex-col overflow-hidden rounded-2xl border-2 border-line bg-card">
+          <section key={metric.key} className="flex flex-col overflow-hidden rounded-lg border-2 border-line bg-card lg:row-span-2 lg:grid lg:grid-rows-subgrid">
             {/* What is measured, and in what unit, stay together above the scores. */}
             <div className="flex flex-col gap-2 p-6 pb-5">
               <h2 className="font-display text-[26px] font-bold leading-tight text-ink">{metric.title}</h2>
@@ -31,7 +30,7 @@ export default function RubricPage() {
               <tbody>
                 {metric.bands.map((band) => (
                   <tr key={band.score} className={band.score === 4 ? "bg-pale" : ""}>
-                    <td className="w-20 border-b border-line py-3 pr-4 pl-6 font-display text-2xl font-bold text-teal last:border-b-0">
+                    <td className="w-20 border-b border-line py-3 pr-4 pl-6 text-2xl font-bold text-teal tabular-nums last:border-b-0">
                       {band.score}
                     </td>
                     <td className="border-b border-line py-3 pr-6 text-base text-ink">

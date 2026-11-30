@@ -106,7 +106,7 @@ function AnalyzingContent() {
       />
 
       {!failed && !removed && (
-        <section data-surface="dark" className="flex w-full flex-col gap-8 rounded-3xl border-2 border-outline bg-night p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages" aria-live="polite">
+        <section data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages" aria-live="polite">
           <ol className="min-w-0 flex-1">
             {stages.map((stage, index) => (
               <li key={stage.title} className={`analysis-stage relative flex min-h-[100px] items-start gap-5 border-b border-night-line p-4 last:border-b-0 sm:p-5 ${index === finished && finished < 4 ? "analysis-stage-active" : ""}`} aria-current={index === finished && finished < 4 ? "step" : undefined}>
@@ -114,14 +114,14 @@ function AnalyzingContent() {
                   {index < finished ? <span className="analysis-stage-check">✓</span> : index + 1}
                 </span>
                 <div className="flex flex-col gap-1.5">
-                  <p className="font-display text-2xl font-bold text-cream">{stage.title}</p>
+                  <p className="font-display text-xl font-bold text-cream sm:text-2xl">{stage.title}</p>
                 <p className="text-sm text-mint">{index < finished ? (live ? "Stage complete." : stage.done) : index === finished ? (live ? "Processing…" : stage.active) : (live ? "Waiting for previous stage" : stage.waiting)}</p>
                 </div>
               </li>
             ))}
           </ol>
-          <div className={`${finished < 4 ? "mascot-float " : ""}shrink-0 self-center`} aria-hidden="true">
-            <Mascot state={finished === 4 && hasAnalysis ? "results" : "neutral"} flip className="w-28 md:w-40" />
+          <div className="frame-portrait w-28 shrink-0 self-center p-1.5 max-md:hidden md:w-40 md:p-2" aria-hidden="true">
+            <Mascot state={finished === 4 && hasAnalysis ? "results" : "neutral"} flip className="w-full" sizes="160px" />
           </div>
         </section>
       )}
@@ -145,10 +145,9 @@ function AnalyzingContent() {
       )}
 
       {!failed && !removed && (
-        <section className="w-full max-w-[1100px] rounded-2xl border-2 border-line bg-pale p-6 md:p-8" aria-labelledby="listening-goal-title">
-          <p className="font-mono text-xs text-teal">WHILE YOU WAIT · OPTIONAL</p>
-          <h2 id="listening-goal-title" className="mt-2 font-display text-2xl font-bold text-ink">Pick a listening goal</h2>
-          <p className="mt-2 text-muted">Choose one thing to notice when you replay your recording. This is a reflection prompt, not a score.</p>
+        <section className="w-full max-w-[1100px] border-y-2 border-line py-6" aria-labelledby="listening-goal-title">
+          <h2 id="listening-goal-title" className="font-display text-2xl font-bold text-ink">Pick a listening goal</h2>
+          <p className="mt-2 text-muted">While you wait, you can choose one thing to notice when you replay your recording. This is a reflection prompt, not a score.</p>
           <div className="mt-5 flex flex-wrap gap-3" role="group" aria-label="Listening goals">
             {listeningGoals.map((goal, index) => (
               <button
@@ -156,7 +155,7 @@ function AnalyzingContent() {
                 type="button"
                 aria-pressed={listeningGoal === index}
                 onClick={() => setListeningGoal(index)}
-                className={`min-h-11 cursor-pointer rounded-full border-2 px-5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet ${listeningGoal === index ? "border-violet bg-violet text-cream dark:text-night" : "border-line bg-card text-ink hover:border-teal"}`}
+                className={`min-h-11 cursor-pointer rounded-md border-2 px-5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet ${listeningGoal === index ? "border-violet bg-violet text-cream dark:text-night" : "border-line bg-card text-ink hover:border-teal"}`}
               >
                 {goal.label}
               </button>
@@ -171,7 +170,7 @@ function AnalyzingContent() {
       {finished === 4 && !hasAnalysis && !live && (
         <p className="max-w-[1100px] text-sm text-muted">This demo recording has no transcript or scores. Connect the AWS pipeline to generate them.</p>
       )}
-      {error && <p className="max-w-[1100px] text-sm text-peach" role="alert">{error}</p>}
+      {error && <p className="max-w-[1100px] text-sm text-amber" role="alert">{error}</p>}
     </PageShell>
   );
 }

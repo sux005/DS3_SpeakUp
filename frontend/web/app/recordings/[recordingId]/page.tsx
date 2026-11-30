@@ -111,7 +111,7 @@ function ResultsContent() {
 
       {!metrics && live && !reviewLoadFailed && <ReviewSkeleton />}
       {!metrics && (!live || reviewLoadFailed) && (
-        <div className="w-full rounded-2xl border-2 border-line bg-pale p-6">
+        <div className="w-full rounded-lg border-2 border-line bg-pale p-6">
           <h2 className="font-display text-2xl font-bold text-ink">{live ? "Review could not load" : "Analysis is not connected"}</h2>
           <p className="mt-2 text-muted">{live ? "Your recording is complete, but its transcript and feedback could not be loaded." : "This recording belongs to this presentation and is available for playback during this browser session. The local demo does not generate transcript, scores, or coaching."}</p>
           {live && <Button variant="secondary" onClick={retryReview}>Retry loading review</Button>}
@@ -133,7 +133,7 @@ function ResultsContent() {
       )}
 
       {/* 4. Review: listen, replay moments and read along in one place */}
-      <section aria-labelledby="listen-heading" data-surface="dark" className="w-full rounded-3xl border-2 border-outline bg-night p-4 sm:p-7">
+      <section aria-labelledby="listen-heading" data-surface="dark" className="frame-panel w-full rounded-md p-4 sm:p-7">
         <div className={`grid gap-x-8 gap-y-7 ${review ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : ""}`}>
           <div className="flex min-w-0 flex-col gap-5">
             <h2 id="listen-heading" className="font-display text-2xl font-bold text-cream">Listen back</h2>
@@ -152,8 +152,8 @@ function ResultsContent() {
                 });
               }} />
             {selectedMoment && (
-              <div key={selectedMoment.id} className="appear rounded-xl border-2 border-night-line bg-night-soft p-4 text-mint" aria-live="polite">
-                <p className="font-mono text-xs uppercase text-peach">{selectedMoment.kind === "strength" ? "Strength" : "Try this"} · {selectedMoment.text}</p>
+              <div key={selectedMoment.id} className="appear rounded-md border-2 border-night-line bg-night-soft p-4 text-mint" aria-live="polite">
+                <p className="font-mono text-xs uppercase text-amber">{selectedMoment.kind === "strength" ? "Strength" : "Try this"} · {selectedMoment.text}</p>
                 <p className="mt-2 text-[15px]">{selectedMoment.observation}</p>
                 <p className="mt-1 text-[15px] text-cream"><span className="font-semibold">Next step:</span> {selectedMoment.next_step}</p>
               </div>
@@ -187,7 +187,7 @@ function ResultsContent() {
       {/* 6. History, once there is something to compare */}
       {!example && <ProgressCharts takes={getTakes(recordings, take.project_id)} single="note" />}
       {!live && <p className="text-xs text-muted">Demo sample scores are shown only for the seeded recording. New local recordings have no calculated scores.</p>}
-      {error && !reviewLoadFailed && <p className="text-sm text-peach" role="alert">{error}</p>}
+      {error && !reviewLoadFailed && <p className="text-sm text-amber" role="alert">{error}</p>}
     </PageShell>
   );
 }
