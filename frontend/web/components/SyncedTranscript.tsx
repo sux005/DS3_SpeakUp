@@ -55,8 +55,13 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
   const placement = useMemo(() => placePauses(sentences, pauses), [sentences, pauses]);
   const active = canSeek ? activeSentenceIndex(sentences, currentTime) : -1;
   const fillerCount = sentences.reduce((count, sentence) => count + sentence.words.filter((word) => word.filler).length, 0);
+  // Filter on what each sentence contains. A sentence's single tag prefers fillers,
+  // so a sentence with both a filler and a pause must still appear under Pauses.
+  const hasFiller = (sentence: Sentence) => sentence.tag === "FILLER" || sentence.words.some((word) => word.filler);
+  const hasPause = (sentence: Sentence) => sentence.tag === "PAUSE" || pauses.some((pause) =>
+    pause.inside_sentence !== false && pause.start_seconds >= sentence.start && pause.start_seconds <= sentence.end);
   const shown = sentences.filter((sentence) =>
-    filter === "all" || sentence.tag === (filter === "fillers" ? "FILLER" : "PAUSE"));
+    filter === "all" || (filter === "fillers" ? hasFiller(sentence) : hasPause(sentence)));
 
   function scrollToSentence(index: number) {
     const list = listRef.current;
