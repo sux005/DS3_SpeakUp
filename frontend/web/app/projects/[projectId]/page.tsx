@@ -73,7 +73,7 @@ function ProjectContent() {
     <PageShell>
       <div className="flex w-full flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <PageHeading
-          crumb={example ? "EXAMPLE PROJECT" : "ALL PRESENTATIONS"}
+          crumb={example ? "EXAMPLE SPEECHES" : "ALL PRESENTATIONS"}
           crumbHref="/"
           title={project.project_title}
           plainTitle

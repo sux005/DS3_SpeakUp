@@ -138,7 +138,7 @@ function AnalyzingContent() {
 
       <div className="flex flex-wrap gap-4">
         {finished === 4 && <ButtonLink href={`/recordings/${recordingId}`}>See results →</ButtonLink>}
-        <ButtonLink variant="secondary" href={`/projects/${take.project_id}`}>Return to project</ButtonLink>
+        <ButtonLink variant="secondary" href={`/projects/${take.project_id}`}>Return to presentation</ButtonLink>
       </div>
       {!failed && !removed && !live && (
         <p className="max-w-[1100px] text-sm text-muted">This local demo continues processing in your browser. Transcript, scores, and coaching require the AWS pipeline.</p>

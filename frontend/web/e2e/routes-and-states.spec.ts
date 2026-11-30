@@ -49,7 +49,7 @@ test.describe("home and project route states", () => {
     await expect(page.getByRole("heading", { name: "Practice your next presentation" })).toBeVisible();
     await uploadHome(page, "Custom rehearsal");
     await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
-    await page.getByRole("link", { name: "Return to project" }).click();
+    await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: "Custom rehearsal" })).toBeVisible();
     await page.goto("/");
     await expect(page).toHaveURL(/\/$/);
@@ -58,7 +58,7 @@ test.describe("home and project route states", () => {
     await page.getByRole("button", { name: "+ New presentation" }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: "fallback.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") });
     await page.getByRole("button", { name: "Start presentation with audio" }).click();
-    await page.getByRole("link", { name: "Return to project" }).click();
+    await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: /^Presentation [A-Z][a-z]{2} \d{1,2}$/ })).toBeVisible();
   });
 
