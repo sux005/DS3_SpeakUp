@@ -264,7 +264,9 @@ access uses the short-lived `speakup` profile.
 - Pauses: the audio-prep worker stores `pause_inputs` (energy silences + Silero VAD
   speech, `src/audio/pause_detection.py`) in its report; the processor passes them to
   `score_transcribe_items(..., acoustic=...)`. Missing inputs fall back to Transcribe
-  word gaps. Acoustic intervals count only within transcript word gaps, and
+  word gaps. Since analysis 5.0.0, an energy silence is kept whole when it
+  touches a word gap or word boundary, and Silero gaps inside word gaps add
+  pauses that energy missed (`src/scoring/pauses.py`);
   `pause_detection_method` says which ran. `silero-vad` lives only in
   the audio worker requirements.
 - Never log audio bytes, transcript text, credentials, or pre-signed URLs.
