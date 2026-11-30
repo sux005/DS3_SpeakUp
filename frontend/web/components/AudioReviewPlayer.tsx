@@ -290,6 +290,10 @@ export function AudioReviewPlayer({
                   {kind === "improve" ? "Coaching moment" : momentKindLabels[kind]}
                 </li>
               ))}
+            {/* The small number above a marker is otherwise unexplained. */}
+            {clusters.some((cluster) => cluster.moments.length > 1) && (
+              <li>Numbers above markers count moments close together</li>
+            )}
           </ul>
           <div className="flex gap-2">
             {([["Previous moment", "← Previous", previous], ["Next moment", "Next →", next]] as const).map(([label, text, target]) => (

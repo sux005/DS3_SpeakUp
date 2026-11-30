@@ -270,7 +270,7 @@ test.describe("theme and exception states", () => {
     await page.goto(`/recordings/${failedRecordingId}/analyzing`);
     await expect(page.getByRole("heading", { name: "Analysis failed" })).toBeVisible();
     await expect(page.getByText("Fixture failure")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Return to project" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to presentation" })).toBeVisible();
   });
 
   test("shows unavailable state for a deleted recording", async ({ page }) => {
