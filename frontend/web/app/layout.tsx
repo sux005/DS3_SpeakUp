@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${pixelify.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <script dangerouslySetInnerHTML={{ __html: "try{var d=document.documentElement.dataset;d.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light';d.intro=localStorage.getItem('speakup-intro-done')==='1'||localStorage.getItem('speakup-returning')==='1'?'done':'new'}catch{document.documentElement.dataset.theme='light'}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light'}catch{document.documentElement.dataset.theme='light'}" }} />
         <AuthProvider>
           <DemoProvider>
             <LiveProvider>

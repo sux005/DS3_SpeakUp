@@ -115,7 +115,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-tour="transcript" className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-display text-xl font-bold text-cream">Transcript</h3>
         <div className="flex gap-1 font-mono text-xs" role="group" aria-label="Show sentences">
           {filters.map(([value, label]) => (

@@ -9,7 +9,7 @@ import { Mascot, type MascotState } from "@/components/Mascot";
 export function MascotCoach({ state, children }: { state: MascotState; children?: ReactNode }) {
   return (
     // On phones the portrait only appears with something to say, so it never sits alone above the controls.
-    <div className={`order-first flex shrink-0 items-center justify-end gap-4 md:order-none md:flex md:w-48 md:flex-col md:justify-start md:gap-5 ${children ? "" : "max-md:hidden"}`}>
+    <div data-guide-coach className={`order-first flex shrink-0 items-center justify-end gap-4 md:order-none md:flex md:w-48 md:flex-col md:justify-start md:gap-5 ${children ? "" : "max-md:hidden"}`}>
       {children && <p className="speech-bubble min-w-0 flex-1 md:flex-none">{children}</p>}
       <div aria-hidden="true" className="frame-portrait w-24 shrink-0 p-1.5 md:w-40 md:p-2">
         <Mascot state={state} flip className="w-full" sizes="160px" />

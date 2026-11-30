@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { MascotState } from "@/components/MascotState";
 import { MascotCoach } from "@/components/MascotCoach";
 import { guideLine } from "@/lib/recorder-bubble";
+import { ContextTips, RECORDER_TIPS } from "@/components/Walkthrough";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { RecorderUploader, type RecorderError, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
 import { useAuth } from "@/lib/auth";
@@ -86,15 +87,11 @@ export default function PracticePage() {
         subtitle="Talk about the topic below for up to two minutes. Your score becomes the starting point that later practice is compared against."
       />
 
-      <section aria-labelledby="prompt-title" className="flex w-full flex-col gap-4 rounded-lg border-2 border-outline bg-card p-6 md:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <p className="label">Your topic</p>
-            <h2 id="prompt-title" className="font-display text-3xl font-bold text-ink">{prompt.title}</h2>
-          </div>
-          <Button variant="secondary" disabled={status !== "idle"} onClick={() => setPrompt(nextPrompt(prompt))}>
-            Another topic
-          </Button>
+      {/* The topic reads as open text above the one contained workspace, the recorder. */}
+      <section aria-labelledby="prompt-title" className="flex w-full max-w-3xl flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="label">Your topic</p>
+          <h2 id="prompt-title" className="font-display text-3xl font-bold text-ink">{prompt.title}</h2>
         </div>
         <p className="text-[17px] text-ink">{prompt.intro}</p>
         <div>
@@ -104,6 +101,12 @@ export default function PracticePage() {
           </ul>
         </div>
         <p className="text-sm text-muted">You don’t have to cover every point or use them in order. Speak the way you would to a friend.</p>
+        {/* Changing the topic belongs with the topic, after you have read it. */}
+        <div>
+          <Button variant="secondary" disabled={status !== "idle"} onClick={() => setPrompt(nextPrompt(prompt))}>
+            Another topic
+          </Button>
+        </div>
       </section>
 
       <section data-surface="dark" aria-labelledby="record-title" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-10">
@@ -128,6 +131,8 @@ export default function PracticePage() {
         </div>
         <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>
+      {/* After a finished walkthrough, point out the recorder once, only while it is idle. */}
+      <ContextTips area="recorder" steps={RECORDER_TIPS} ready={status === "idle" && !signInOpen} />
     </PageShell>
   );
 }
