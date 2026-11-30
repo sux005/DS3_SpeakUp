@@ -11,9 +11,9 @@ export default function RubricPage() {
         subtitle={`Each recording gets a score from 0 to 4 on three parts of delivery. Recordings need at least ${minimumSpeakingSeconds} seconds of speaking time to be scored: the time from the first word to the last, minus pauses.`}
       />
 
-      <div className="grid w-full gap-5 lg:grid-cols-3 lg:grid-rows-[auto_auto] lg:gap-y-0">
+      <div className="grid w-full border-y-2 border-line lg:grid-cols-3 lg:grid-rows-[auto_auto]">
         {rubric.map((metric) => (
-          <section key={metric.key} className="flex flex-col overflow-hidden rounded-lg border-2 border-line bg-card lg:row-span-2 lg:grid lg:grid-rows-subgrid">
+          <section key={metric.key} className="flex flex-col border-line not-first:border-t-2 lg:row-span-2 lg:grid lg:grid-rows-subgrid lg:not-first:border-t-0 lg:not-first:border-l-2">
             {/* What is measured, and in what unit, stay together above the scores. */}
             <div className="flex flex-col gap-2 p-6 pb-5">
               <h2 className="font-display text-[26px] font-bold leading-tight text-ink">{metric.title}</h2>
