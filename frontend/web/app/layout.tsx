@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Mono, DM_Sans, Fredoka } from "next/font/google";
+import { DM_Mono, DM_Sans, Pixelify_Sans } from "next/font/google";
 import { SiteFooter } from "@/components/Scenery";
 import { SiteNav } from "@/components/SiteNav";
 import { AuthProvider } from "@/lib/auth";
@@ -7,12 +7,13 @@ import { DemoProvider } from "@/lib/demo-store";
 import { LiveProvider } from "@/lib/live-store";
 import "./globals.css";
 
-// Rounded display face for headings; DM Sans and DM Mono stay for reading and labels.
-// Only 600 is loaded, so bold headings stay rounded without turning blobby at 700.
-const fredoka = Fredoka({
-  variable: "--font-fredoka",
+// Pixel display face for the wordmark and short headings. Everything people read
+// at length (controls, instructions, transcripts, metrics, feedback) stays in DM Sans.
+// If the font fails to load, the fallback stack keeps headings legible.
+const pixelify = Pixelify_Sans({
+  variable: "--font-pixelify",
   subsets: ["latin"],
-  weight: "600",
+  fallback: ["ui-monospace", "Menlo", "monospace"],
 });
 
 const dmSans = DM_Sans({
@@ -36,10 +37,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${fredoka.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
+      className={`${pixelify.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light'}catch{document.documentElement.dataset.theme='light'}" }} />
+        <script dangerouslySetInnerHTML={{ __html: "try{var d=document.documentElement.dataset;d.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light';d.intro=localStorage.getItem('speakup-intro-done')==='1'||localStorage.getItem('speakup-returning')==='1'?'done':'new'}catch{document.documentElement.dataset.theme='light'}" }} />
         <AuthProvider>
           <DemoProvider>
             <LiveProvider>

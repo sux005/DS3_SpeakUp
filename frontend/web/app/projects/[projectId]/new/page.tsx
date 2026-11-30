@@ -8,20 +8,11 @@ import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { MascotCoach } from "@/components/MascotCoach";
+import { recorderBubble } from "@/lib/recorder-bubble";
 import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
 import { getProject, notFoundDetail } from "@/lib/recordings";
-
-// What the mascot's bubble says. While recording it says nothing: the red
-// indicator and timer beside the controls already carry that state.
-const bubble: Record<RecorderStatus, string | null> = {
-  idle: "Ready to record.",
-  countdown: "Get ready to speak.",
-  recording: null,
-  paused: null,
-  ready: "Have a listen before you start the review.",
-};
 
 export default function NewAttemptPage() {
   return <Suspense fallback={<PageShell><NewAttemptSkeleton /></PageShell>}><NewAttemptContent /></Suspense>;
@@ -54,10 +45,10 @@ function NewAttemptContent() {
       />
       {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
-      <section data-surface="dark" className="flex w-full flex-col gap-8 rounded-3xl border-2 border-outline bg-night p-6 md:flex-row md:items-end md:gap-10 md:p-10">
+      <section data-surface="dark" aria-labelledby="add-audio-title" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-10">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <div className="flex flex-col gap-1.5">
-            <h2 className="font-display text-2xl font-bold text-cream">Add your audio</h2>
+            <h2 id="add-audio-title" className="font-display text-2xl font-bold text-cream">Add your audio</h2>
             <p className="max-w-xl text-cream/85">Preview or discard your audio before starting the review.</p>
           </div>
           <RecorderUploader
@@ -68,11 +59,11 @@ function NewAttemptContent() {
             onSubmit={submit}
             onStatusChange={setStatus}
           />
+          <p className="text-sm text-cream/80">{live ? "Audio is uploaded securely for processing." : "Audio stays in this browser session and is not uploaded to AWS."}</p>
         </div>
-        <MascotCoach state="recording">{bubble[status]}</MascotCoach>
+        <MascotCoach state="recording">{recorderBubble[status]}</MascotCoach>
       </section>
 
-      <p className="text-sm text-muted">{live ? "Audio is uploaded securely for processing." : "Audio stays in this browser session and is not uploaded to AWS."}</p>
     </PageShell>
   );
 }

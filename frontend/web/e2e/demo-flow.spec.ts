@@ -67,16 +67,16 @@ test.describe("fixture-backed presentation navigation", () => {
     });
     await startWithCleanDemo(page);
     await page.goto(`/projects/${projectId}/new`);
-    await page.getByRole("button", { name: "● Record audio" }).click();
+    await page.getByRole("button", { name: "Record audio" }).click();
     await expect(page.getByText("Recording starts in 3…")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ⅱ Pause recording" })).toBeVisible({ timeout: 5_000 });
-    await page.getByRole("button", { name: "Ⅱ Pause recording" }).click();
+    await expect(page.getByRole("button", { name: "Pause recording" })).toBeVisible({ timeout: 5_000 });
+    await page.getByRole("button", { name: "Pause recording" }).click();
     await expect(page.getByText(/^PAUSED \d\d:\d\d \/ 10:00$/)).toBeVisible();
-    await page.getByRole("button", { name: "▶ Resume recording" }).click();
+    await page.getByRole("button", { name: "Resume recording" }).click();
     await expect(page.getByText("Recording resumes in 3…")).toBeVisible();
     await expect(page.getByText("Recording resumes in 1…")).toBeVisible();
     await expect(page.getByText(/^RECORDING \d\d:\d\d \/ 10:00$/)).toBeVisible();
-    await page.getByRole("button", { name: "■ Stop recording" }).click();
+    await page.getByRole("button", { name: "Stop recording" }).click();
     await expect(page.getByLabel("Preview selected audio")).toBeVisible();
   });
 
