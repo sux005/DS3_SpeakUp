@@ -156,12 +156,14 @@ The seeded review's transcript and analysis in `data/demo/` were produced by the
 
 ## Theme
 
-The app is set in a prehistoric valley, after the DS3 dinosaur mascot. The product name stays SpeakUp.
+The app is set in a dusk jungle, after the DS3 dinosaur mascot. The product name stays SpeakUp.
 
 - **Layout.** Every page, the nav and the footer share one column (`pageColumn` in `components/PageHeading.tsx`, 1152px). Body text is 16 to 18px, metadata 14px, and monospace is kept for short details such as times.
-- **Colours.** Tokens live at the top of `app/globals.css`: a cream page, lighter paper for content cards, forest green task panels, the mascot's orange for the one primary action on a screen, and its violet for selected states. Dark mode is the same valley at dusk. Each text pairing is at least 4.5:1.
-- **Scenery.** `components/Scenery.tsx` holds original artwork: `ValleyBackdrop` (far mesas, lake and a ground slice with a cut edge), `Perch` (the rock ledge the mascot sits on), ferns and eggs. The backdrop and perch are used on the home page; the shared footer uses a quiet plant on working screens. Transcripts, scores and charts stay on plain surfaces.
-- **Motion.** Mist drifts and ferns sway as whole elements, and both stop when the system asks for reduced motion. The mascot is a still image.
+- **Colours.** Tokens live at the top of `app/globals.css`. Light theme is a parchment page with navy ink; dark theme is a navy night page with cream ink. In both, the header and task panels are framed navy (`.frame-panel`: a cream frame between dark outlines), the one primary action on a screen is amber, and the mascot's violet marks selected states. `tests/unit/contrast.test.ts` reads the tokens and checks every text pairing is at least 4.5:1.
+- **Type.** Pixelify Sans (`font-pixel`) is only for the wordmark, page titles, the guide's title and the sign-in heading. Everything people read at length, including controls, transcripts, metrics, feedback and presentation names, is DM Sans.
+- **Artwork.** The supplied dusk-jungle painting is served from `public/scenery/` as pre-sized WebP files: the whole scene on wide screens and a portrait crop on phones (`components/DuskScene.tsx`). It appears only on the home page, over a navy gradient that keeps text legible if the image fails. Working screens stay calm.
+- **Guide.** New visitors see a short, skippable introduction from the dinosaur on the home page (`components/GuideIntro.tsx`). Text appears gradually; Next or a click shows the whole message, and the next press moves on. Nothing advances on its own, screen readers get each whole message, and reduced motion shows text at once. Finishing is remembered in this browser (`lib/intro.ts`) and "Replay the intro" brings it back. There is no sound.
+- **Motion.** Small and functional: button presses, analysis progress and the recording dot. All of it stops when the system asks for reduced motion. The mascot is a still image.
 
 ### Mascot
 
@@ -186,8 +188,11 @@ The mascot is the approved artwork in `public/mascot/`: three transparent PNGs, 
 | `lib/api.ts` | HTTP API and signed upload client |
 | `lib/recordings.ts` | Pure selectors and display formatting |
 | `components/RecorderUploader.tsx` | Microphone capture with one start/resume countdown, Pause / Resume, live transcript and pace, level meter, file selection, and local preview |
-| `components/Mascot.tsx`, `MascotCoach.tsx`, `MascotState.tsx` | The approved mascot PNGs, the speech bubble, and loading, empty and error panels |
-| `components/Scenery.tsx` | Valley backdrop, rock ledge, ferns, eggs and the footer |
+| `components/Mascot.tsx`, `MascotCoach.tsx`, `MascotState.tsx` | The approved mascot PNGs, the framed portrait and speech bubble, and loading, empty and error panels |
+| `components/DuskScene.tsx`, `components/Scenery.tsx` | The home page artwork, and the footer |
+| `components/GuideIntro.tsx`, `lib/intro.ts` | The guide's introduction and whether it was finished |
+| `components/NavLinks.tsx`, `components/Icon.tsx` | Main navigation with the current page marked; small SVG icons for button labels |
+| `app/how-it-works/` | The record, processing, review and practice explainer (scoring details stay on `app/rubric/`) |
 | `components/ProgressCharts.tsx` | Single-attempt summary with target comparison, or trend charts once two attempts are scored |
 | `components/AudioReviewPlayer.tsx` | Playback controls and timeline markers |
 | `components/SyncedTranscript.tsx` | Transcript synced to playback, with follow mode |
