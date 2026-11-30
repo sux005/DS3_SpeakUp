@@ -12,7 +12,7 @@ export type { ReviewMoment } from "@/lib/markers";
 // Marker colours, shared with the legend and the transcript highlights.
 const kindColour: Record<MomentKind, string> = {
   filler: "bg-rose",
-  pause: "bg-peach",
+  pause: "bg-amber",
   improve: "bg-mint",
   strength: "bg-mint",
 };
@@ -222,7 +222,7 @@ export function AudioReviewPlayer({
       <div className="flex flex-wrap items-center gap-4">
         <button
           type="button"
-          className="btn inline-flex min-h-11 min-w-24 cursor-pointer items-center justify-center rounded-xl border-2 border-outline bg-peach px-5 text-sm font-semibold text-night"
+          className="btn inline-flex min-h-11 min-w-24 cursor-pointer items-center justify-center rounded-md border-2 border-outline bg-amber px-5 text-sm font-semibold text-night"
           onClick={togglePlayback}
           disabled={unavailable}
           aria-label={playing ? "Pause recording" : "Play recording"}
@@ -275,10 +275,10 @@ export function AudioReviewPlayer({
           onChange={(event) => seek(Number(event.target.value))}
           disabled={unavailable || !max}
           aria-label="Recording position"
-          className="w-full accent-peach disabled:opacity-50"
+          className="w-full accent-amber disabled:opacity-50"
         />
       </div>
-      {error && <p className="text-sm text-peach" role="alert">{error}</p>}
+      {error && <p className="text-sm text-amber" role="alert">{error}</p>}
       {moments.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-mint" aria-label="Marker legend">

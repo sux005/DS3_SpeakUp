@@ -76,6 +76,7 @@ function ProjectContent() {
           crumb={example ? "EXAMPLE PROJECT" : "ALL PRESENTATIONS"}
           crumbHref="/"
           title={project.project_title}
+          plainTitle
           subtitle={example ? "Two scored speeches with detailed reviews" : `${takes.length} ${takes.length === 1 ? "attempt" : "attempts"} · Created ${formatDate(project.created_at, true)}`}
         />
         {!example && <ButtonLink href={`/projects/${projectId}/new`}>+ New attempt</ButtonLink>}
@@ -83,7 +84,7 @@ function ProjectContent() {
       {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
       {/* Scores and attempts share one surface: they are the same workspace. */}
-      <div className="w-full overflow-hidden rounded-2xl border-2 border-line bg-card">
+      <div className="w-full overflow-hidden rounded-lg border-2 border-line bg-card">
         {hasMeasurements && !example && (
           <div className="border-b-2 border-line p-5 md:p-7">
             <ProgressCharts takes={takes} />
@@ -108,7 +109,7 @@ function ProjectContent() {
                   {/* Speaking time is what scoring needs 60 s of: first to last word, minus pauses. */}
                   {take.summary_metrics && ` · ${formatClock(take.summary_metrics.speaking_duration_seconds)} speaking time`}
                 </span>
-                <span className={`font-mono text-base ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
+                <span className={`text-base tabular-nums ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
                   <TakeResult take={take} />
                 </span>
                 <span className="mt-1.5 md:mt-0">

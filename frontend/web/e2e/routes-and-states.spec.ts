@@ -158,13 +158,16 @@ test.describe("responsive route smoke", () => {
     await page.goto(`/recordings/${processingId}/analyzing`);
     await expect(page.locator(".analyzing-dots")).toBeVisible();
     const dotsAnimation = await page.locator(".analyzing-dots span").first().evaluate((element) => getComputedStyle(element).animationName);
-    const mascotAnimation = await page.locator(".mascot-float").evaluate((element) => getComputedStyle(element).animationName);
     expect(dotsAnimation).toBe("none");
-    expect(mascotAnimation).toBe("none");
+    // Nothing on the page animates with reduced motion (the mascot is a still, framed portrait).
+    const running = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").length);
+    expect(running).toBe(0);
 
     await page.goto("/");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "SpeakUp" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "PRACTICE", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "MY PRESENTATIONS" })).toBeFocused();
   });
