@@ -172,6 +172,7 @@ def compare(
 
 
 def main() -> int:
+    """Run the script from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw_transcript", type=Path)
     parser.add_argument("noise_cancelled_transcript", type=Path)

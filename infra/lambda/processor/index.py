@@ -195,6 +195,7 @@ def _timed_segments(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     word_count = 0
 
     def finish() -> None:
+        """Close the current sentence segment and start a new one."""
         nonlocal words, word_count
         if words:
             segments.append({
@@ -248,6 +249,7 @@ def _coaching_feedback(text: str, segments: list[dict[str, Any]]) -> dict[str, A
         raise ValueError("Bedrock feedback must be an object")
 
     def required_text(value: Any, name: str) -> str:
+        """Return the stripped string, or raise if it is missing, blank or over 500 characters."""
         if not isinstance(value, str) or not value.strip() or len(value) > 500:
             raise ValueError(f"Bedrock feedback has invalid {name}")
         return value.strip()

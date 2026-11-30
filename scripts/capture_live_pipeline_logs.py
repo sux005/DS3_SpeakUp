@@ -84,6 +84,7 @@ def _log_events(
 
 
 def capture(args: argparse.Namespace) -> Path:
+    """Save the workflow history and Lambda logs for one execution and return the output folder."""
     session = boto3.Session(
         profile_name=None if args.profile == "environment" else args.profile,
         region_name=args.region,
@@ -139,6 +140,7 @@ def capture(args: argparse.Namespace) -> Path:
 
 
 def parse_args() -> argparse.Namespace:
+    """Read the execution ARN, AWS options and output folder from the command line."""
     parser = argparse.ArgumentParser()
     parser.add_argument("execution_arn")
     parser.add_argument("--profile", default="speakup-dev")
@@ -150,6 +152,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Capture the evidence bundle and return 0 on success, 1 on failure."""
     args = parse_args()
     try:
         output = capture(args)
