@@ -173,3 +173,45 @@ describe("AudioReviewPlayer", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("could not be loaded");
   });
 });
+
+describe("keyboard seeking on the position slider", () => {
+  function loaded(duration: number) {
+    render(<AudioReviewPlayer audioUrl="blob:audio" moments={[]} />);
+    const audio = document.querySelector("audio")!;
+    Object.defineProperty(audio, "duration", { configurable: true, value: duration });
+    fireEvent(audio, new Event("loadedmetadata"));
+    return { audio, slider: screen.getByRole("slider", { name: "Recording position" }) as HTMLInputElement };
+  }
+
+  it("moves 5 seconds per arrow key and 30 per Page key, within the recording", () => {
+    const { audio, slider } = loaded(124);
+    fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(audio.currentTime).toBe(5);
+    fireEvent.keyDown(slider, { key: "ArrowUp" });
+    expect(audio.currentTime).toBe(10);
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(audio.currentTime).toBe(40);
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    expect(audio.currentTime).toBe(35);
+    fireEvent.keyDown(slider, { key: "PageDown" });
+    fireEvent.keyDown(slider, { key: "ArrowDown" });
+    expect(audio.currentTime).toBe(0);
+    for (let press = 0; press < 30; press += 1) fireEvent.keyDown(slider, { key: "ArrowRight" });
+    expect(audio.currentTime).toBe(124);
+  });
+
+  it("announces the position as a time, not a raw number", () => {
+    const { slider } = loaded(124);
+    expect(slider.getAttribute("aria-valuetext")).toBe("00:00 of 02:04");
+    fireEvent.keyDown(slider, { key: "PageUp" });
+    expect(slider.getAttribute("aria-valuetext")).toBe("00:30 of 02:04");
+  });
+
+  it("leaves other keys, such as Home and End, to the browser", () => {
+    const { audio, slider } = loaded(124);
+    const event = new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true });
+    slider.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(audio.currentTime).toBe(0);
+  });
+});
