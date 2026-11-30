@@ -16,7 +16,7 @@ import { SyncedTranscript } from "@/components/SyncedTranscript";
 import { momentsFromAnalysis, momentsFromFeedback } from "@/lib/markers";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
-import { formatClock, formatDate, formatTake, getProject, getTake, getTakes, notFoundDetail } from "@/lib/recordings";
+import { formatClock, formatDate, formatTake, getProject, getTake, getTakes, isRemoved, notFoundDetail } from "@/lib/recordings";
 import { toSentences, wordTimes } from "@/lib/transcript";
 import type { FeedbackMoment } from "@/lib/types";
 
@@ -73,7 +73,10 @@ function ResultsContent() {
   if (error && !recording) return <PageShell><p role="alert">{error}</p><ButtonLink href="/">All presentations</ButtonLink></PageShell>;
   const take = getTake(recordings, recordingId);
   if (!take) return <PageShell><MascotState message="Recording not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
-  if (take.status !== "COMPLETE") return <PageShell><MascotState tone="loading" message="This recording is not ready yet." detail="It is still being processed."><ButtonLink href={`/recordings/${recordingId}/analyzing`}>View status</ButtonLink></MascotState></PageShell>;
+  // Only a recording that is still on its way gets "not ready"; failed and removed ones say so.
+  if (take.status === "FAILED") return <PageShell><h1 className="sr-only">Analysis failed</h1><MascotState tone="error" message="This take didn’t make it through." detail={`${take.failure_reason ?? "Processing failed."} Nothing was scored.`}><ButtonLink href={`/projects/${take.project_id}/new`}>Try another attempt</ButtonLink><ButtonLink variant="secondary" href={`/projects/${take.project_id}`}>Back to presentation</ButtonLink></MascotState></PageShell>;
+  if (isRemoved(take.status)) return <PageShell><h1 className="sr-only">Recording unavailable</h1><MascotState message="This recording is no longer here." detail="It was removed, so there is nothing to play or review."><ButtonLink href={`/projects/${take.project_id}`}>Back to presentation</ButtonLink></MascotState></PageShell>;
+  if (take.status !== "COMPLETE") return <PageShell><h1 className="sr-only">Results not ready</h1><MascotState tone="loading" message="This recording is not ready yet." detail="It is still being processed."><ButtonLink href={`/recordings/${recordingId}/analyzing`}>View status</ButtonLink></MascotState></PageShell>;
   const project = getProject(projects, take.project_id);
   if (!project) return <PageShell><MascotState message="Presentation not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
 

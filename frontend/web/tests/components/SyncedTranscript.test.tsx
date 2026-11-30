@@ -63,7 +63,8 @@ describe("SyncedTranscript", () => {
     expect(screen.queryByText("Next")).toBeNull();
     expect(screen.queryByText("· natural pause, 1.0 s")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pauses" }));
-    expect(screen.queryByText("Um,")).toBeNull();
+    // "Um, hello there." has a pause inside it too, so it stays alongside "Next point.".
+    expect(screen.getByText("Um,")).toBeTruthy();
     expect(screen.getByText("Next")).toBeTruthy();
   });
 
@@ -71,6 +72,25 @@ describe("SyncedTranscript", () => {
     render(<SyncedTranscript sentences={[sentences[0]]} pauses={[]} currentTime={0} canSeek onSeek={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Pauses" }));
     expect(screen.getByText("Nothing to show for this filter.")).toBeTruthy();
+  });
+
+  it("keeps a sentence under Pauses when it also has a filler", () => {
+    renderTranscript();
+    fireEvent.click(screen.getByRole("button", { name: "Pauses" }));
+    // "Um, hello there." has a filler and a pause inside the sentence; "Next point." is tagged as a pause.
+    expect(screen.getByText("hello", { exact: false })).toBeTruthy();
+    expect(screen.getByText("point.", { exact: false })).toBeTruthy();
+  });
+
+  it("shows every sentence with a pause inside it under Pauses, on the real demo", () => {
+    const metrics = demoAnalysis.data.metrics as AnalysisMetrics;
+    const demoSentences = toSentences(demoTranscript.data.items as TranscriptItem[], metrics);
+    render(<SyncedTranscript sentences={demoSentences} pauses={metrics.pauses} currentTime={0} canSeek onSeek={vi.fn()} />);
+    const withPause = demoSentences.filter((sentence) => metrics.pauses.some((pause) =>
+      pause.inside_sentence !== false && pause.start_seconds >= sentence.start && pause.start_seconds <= sentence.end));
+    fireEvent.click(screen.getByRole("button", { name: "Pauses" }));
+    expect(withPause.length).toBeGreaterThan(1);
+    expect(document.querySelectorAll("[data-sentence-id]").length).toBe(withPause.length);
   });
 
   it("places every pause from the real demo analysis", () => {
