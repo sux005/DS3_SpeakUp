@@ -281,6 +281,19 @@ describe("home and project routes", () => {
     expect(screen.getByText(/· 00:09 speaking time$/)).toBeTruthy();
   });
 
+  it("describes removed attempts as removed and failed ones by their reason, never as processing", () => {
+    harness.store.recordings = [
+      { ...recording("failed", "FAILED"), failure_reason: "The recording could not be transcribed." },
+      recording("deleted", "DELETED"),
+      recording("purging", "PURGE_PENDING"),
+    ];
+    render(<ProjectPage />);
+    expect(screen.queryByText("Processing…")).toBeNull();
+    expect(screen.queryByText("Status →")).toBeNull();
+    expect(screen.getByText("The recording could not be transcribed.")).toBeTruthy();
+    expect(screen.getAllByText("Removed")).toHaveLength(2);
+  });
+
   it("handles missing projects on project and new-attempt routes", () => {
     harness.params.projectId = "missing";
     harness.store.projects = [];
@@ -333,6 +346,26 @@ describe("analyzing route", () => {
 });
 
 describe("results route", () => {
+  it.each([
+    ["FAILED", "Analysis failed", "This take didn’t make it through."],
+    ["DELETED", "Recording unavailable", "This recording is no longer here."],
+    ["PURGE_PENDING", "Recording unavailable", "This recording is no longer here."],
+    ["PROCESSING", "Results not ready", "This recording is not ready yet."],
+  ] as const)("names a %s recording for what it is, with a page heading", (status, heading, message) => {
+    harness.store.recordings = [{ ...recording("recording-1", status), failure_reason: status === "FAILED" ? "The recording could not be transcribed." : undefined }];
+    render(<ResultsPage />);
+    expect(screen.getByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+    const processing = status === "PROCESSING";
+    expect(screen.queryByText("It is still being processed.") !== null).toBe(processing);
+    expect(screen.queryByRole("link", { name: "View status" }) !== null).toBe(processing);
+    if (status === "FAILED") {
+      expect(screen.getByText(/The recording could not be transcribed\./)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Try another attempt" }).getAttribute("href")).toBe("/projects/project-1/new");
+    }
+    if (!processing) expect(screen.getByRole("link", { name: "Back to presentation" }).getAttribute("href")).toBe("/projects/project-1");
+  });
+
   it("labels an example review and omits personal practice actions", () => {
     harness.params.recordingId = "example-strong";
     harness.store.projects = [{ ...project("example-project"), project_title: "Example speeches" }];
@@ -422,21 +455,21 @@ describe("results route", () => {
     const player = screen.getByTestId("player");
     expect(player.getAttribute("data-seek")).toBeNull();
 
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:07: Pause inside a sentence, 0.8 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:08", description: "Pause inside a sentence, 0.8 s" }));
     expect(player.getAttribute("data-seek")).toBe("7.4");
     // The timeline marker for the same pause starts from "want" too.
     expect(within(player).getByRole("button", { name: "Pause inside sentence, 0.8 s" }).getAttribute("data-play-from")).toBe("7.4");
 
     // With no word before it, a short lead-in, clamped to zero.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:00: Pause inside a sentence, 0.7 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:00", description: "Pause inside a sentence, 0.7 s" }));
     expect(player.getAttribute("data-seek")).toBe("0");
 
     // A filler is unchanged: it plays from its own time.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:30: Filler “um”" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:30", description: "Filler “um”" }));
     expect(player.getAttribute("data-seek")).toBe("30");
 
     // Back to the first pause: it seeks there again.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:07: Pause inside a sentence, 0.8 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:08", description: "Pause inside a sentence, 0.8 s" }));
     expect(player.getAttribute("data-seek")).toBe("7.4");
   });
 

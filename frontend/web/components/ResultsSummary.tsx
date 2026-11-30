@@ -5,6 +5,7 @@
 // single next step. All wording comes from lib/takeaway.ts, which labels each
 // line as coaching or as a measurement and never makes anything up.
 
+import { useId } from "react";
 import { ButtonLink } from "@/components/Button";
 import { Mascot } from "@/components/Mascot";
 import { replayStart } from "@/lib/markers";
@@ -141,6 +142,7 @@ export function EvidenceList({ review, metrics, canSeek, onSeek }: {
   onSeek: (seconds: number, eventAt?: number) => void;
 }) {
   const { items, source } = buildEvidence(review, metrics);
+  const listId = useId();
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -149,18 +151,20 @@ export function EvidenceList({ review, metrics, canSeek, onSeek }: {
       </div>
       {items.length > 0 ? (
         <ul className="flex flex-col gap-2">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <li key={`${item.at}-${item.label}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              {/* The name is what the button shows ("Play 00:15"), so voice control can use it;
+                  the moment beside it is the description. */}
               <button
                 type="button"
                 disabled={!canSeek}
                 onClick={() => onSeek(replayStart(item), item.at)}
-                aria-label={`Play from ${formatClock(replayStart(item))}: ${item.label}`}
+                aria-describedby={`${listId}-${index}`}
                 className="press min-h-8 cursor-pointer rounded-lg border-2 border-night-line px-2 font-mono text-xs text-mint hover:border-mint disabled:cursor-default disabled:opacity-60 disabled:hover:border-night-line"
               >
-                <PlayIcon />{formatClock(item.at)}
+                <PlayIcon /><span className="sr-only">Play</span> {formatClock(item.at)}
               </button>
-              <span className="text-[15px] text-cream">{item.label}</span>
+              <span id={`${listId}-${index}`} className="text-[15px] text-cream">{item.label}</span>
               {item.detail && <span className="text-sm text-mint/90">{item.detail}</span>}
             </li>
           ))}

@@ -210,8 +210,9 @@ test.describe("analysis and review states", () => {
 
     // This pause runs from 15.16 s to 15.67 s in the seeded analysis, right
     // after the word "um" (14.69 to 15.16 s).
-    const pause = listen.getByRole("button", { name: "Play from 00:14: Pause inside a sentence, 0.5 s" });
-    await expect(pause).toHaveText("00:15");
+    // The button is named by the time it shows, and described by the moment beside it.
+    const pause = listen.getByRole("listitem").filter({ hasText: "Pause inside a sentence, 0.5 s" }).getByRole("button", { name: "Play 00:15", exact: true });
+    await expect(pause).toHaveAccessibleDescription("Pause inside a sentence, 0.5 s");
     const startedAt = await seekFrom(pause);
     expect(startedAt).toBeGreaterThan(14.6);
     expect(startedAt).toBeLessThan(14.9);
@@ -232,7 +233,7 @@ test.describe("analysis and review states", () => {
     expect(againAt).toBeLessThan(14.9);
 
     // A filler still plays from its own time.
-    const fillerAt = await seekFrom(listen.getByRole("button", { name: "Play from 00:09: Filler “um”" }));
+    const fillerAt = await seekFrom(listen.getByRole("listitem").filter({ hasText: "Filler “um”" }).getByRole("button", { name: "Play 00:09", exact: true }));
     expect(fillerAt).toBeGreaterThan(9.5);
     expect(fillerAt).toBeLessThan(10.5);
   });
