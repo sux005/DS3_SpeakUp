@@ -9,6 +9,9 @@ import { startLiveTranscription, type LiveTranscriptionController } from "@/lib/
 import { UNSAVED_RECORDING_WARNING, holdUnsavedRecording } from "@/lib/unsaved-recording";
 
 export type RecorderStatus = "idle" | "countdown" | "recording" | "paused" | "ready";
+/** What went wrong, so a page can respond without parsing the message. */
+export type RecorderErrorKind = "file" | "microphone" | "control" | "submit";
+export type RecorderError = { kind: RecorderErrorKind; message: string };
 /**
  * What a page reports after onSubmit: "saved" once the take is confirmed saved,
  * or "cancelled" when the person backed out (for example by closing sign-in).
@@ -40,6 +43,8 @@ type RecorderUploaderProps = {
   submitLabel?: string;
   /** Lets the page react (for example the mascot) as recording starts and audio is ready. */
   onStatusChange?: (status: RecorderStatus) => void;
+  /** Lets the page react to the current error (null when there is none). The message itself is still shown here. */
+  onErrorChange?: (error: RecorderError | null) => void;
   disabled?: boolean;
   live?: boolean;
   /** Show the "Upload audio" control. The practice speech turns it off so people speak live. */
@@ -122,13 +127,14 @@ function extensionFor(file: File | Blob) {
   return "wav";
 }
 
-function recordingStartMessage(error: unknown) {
+// Only suggest uploading where the upload control exists (the practice speech has none).
+function recordingStartMessage(error: unknown, canUpload: boolean) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone permission was denied. Allow access in your browser and try again.";
   if (name === "NotReadableError" || name === "AbortError") return "The microphone is unavailable or in use. Check your input device and try again.";
   if (name === "InvalidStateError") return "The microphone disconnected before recording began. Check your input device and try again.";
-  if (name === "NotSupportedError") return "This browser could not start audio recording. Try another browser or upload a file.";
-  return "Recording could not start. Check your microphone and try again, or upload a file.";
+  if (name === "NotSupportedError") return `This browser could not start audio recording. Try another browser${canUpload ? " or upload a file" : ""}.`;
+  return `Recording could not start. Check your microphone and try again${canUpload ? ", or upload a file" : ""}.`;
 }
 
 export function RecorderUploader({
@@ -137,6 +143,7 @@ export function RecorderUploader({
   onSubmit,
   submitLabel = "Analyze demo recording",
   onStatusChange,
+  onErrorChange,
   disabled = false,
   live = false,
   allowUpload = true,
@@ -171,6 +178,12 @@ export function RecorderUploader({
   const [elapsed, setElapsed] = useState(0);
   const [paceHistory, setPaceHistory] = useState<PaceSample[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<RecorderErrorKind>("submit");
+  // Show an error message and remember what kind of problem it was.
+  const fail = (kind: RecorderErrorKind, message: string) => {
+    setErrorKind(kind);
+    setError(message);
+  };
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const previewUrlRef = useRef<string | null>(null);
@@ -235,6 +248,9 @@ export function RecorderUploader({
   useEffect(() => {
     onStatusChange?.(status);
   }, [onStatusChange, status]);
+  useEffect(() => {
+    onErrorChange?.(error ? { kind: errorKind, message: error } : null);
+  }, [onErrorChange, error, errorKind]);
 
   useEffect(() => {
     const analyser = analyserRef.current;
@@ -454,7 +470,7 @@ export function RecorderUploader({
 
   function validate(blob: Blob) {
     if (blob.size > maxAudioBytes) {
-      setError(`That file is too large. Choose audio under ${Math.round(maxAudioBytes / 1024 / 1024)} MB.`);
+      fail("file", `That file is too large. Choose audio under ${Math.round(maxAudioBytes / 1024 / 1024)} MB.`);
       return false;
     }
     return true;
@@ -467,7 +483,7 @@ export function RecorderUploader({
     if (!file) return;
     if (!/^audio\/(wav|x-wav|mpeg|mp3|mp4|webm|ogg)$/.test(file.type) &&
         !/\.(wav|mp3|m4a|webm)$/i.test(file.name)) {
-      setError("Choose a WAV, MP3, M4A, or WebM audio file.");
+      fail("file", "Choose a WAV, MP3, M4A, or WebM audio file.");
       return;
     }
     if (!validate(file)) return;
@@ -570,7 +586,7 @@ export function RecorderUploader({
     if (pendingRef.current || recording) return;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError("This browser does not support microphone recording. Upload an audio file instead.");
+      fail("microphone", allowUpload ? "This browser does not support microphone recording. Upload an audio file instead." : "This browser does not support microphone recording. Try another browser.");
       return;
     }
     pendingRef.current = true;
@@ -628,7 +644,7 @@ export function RecorderUploader({
             recorderRef.current = null;
             pendingRef.current = false;
             stopMeter();
-            setError(recordingStartMessage(startError));
+            fail("microphone", recordingStartMessage(startError, allowUpload));
             return;
           }
           startedAtRef.current = Date.now();
@@ -659,9 +675,9 @@ export function RecorderUploader({
       setPreparing(false);
       setCountdown(null);
       setRecording(false);
-      setError(error instanceof DOMException || microphoneReady
-        ? recordingStartMessage(error)
-        : "Microphone access was unavailable. Check the browser permission or upload a file instead.");
+      fail("microphone", error instanceof DOMException || microphoneReady
+        ? recordingStartMessage(error, allowUpload)
+        : `Microphone access was unavailable. Check the browser permission${allowUpload ? " or upload a file instead" : " and try again"}.`);
     }
   }
 
@@ -675,7 +691,7 @@ export function RecorderUploader({
     try {
       recorder.pause();
     } catch {
-      setError("Recording could not be paused. Try again or stop this take.");
+      fail("control", "Recording could not be paused. Try again or stop this take.");
       return;
     }
     pausedAtRef.current = Date.now();
@@ -719,7 +735,7 @@ export function RecorderUploader({
     try {
       recorder.resume();
     } catch {
-      setError("Recording could not resume. You can stop and keep this take.");
+      fail("control", "Recording could not resume. You can stop and keep this take.");
       return;
     }
     totalPausedMsRef.current += Date.now() - (pausedAtRef.current ?? Date.now());
@@ -811,7 +827,9 @@ export function RecorderUploader({
       // Submit was disabled while waiting (for example behind sign-in), so focus fell to the page.
       else pendingFocusRef.current = "submit";
     } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
+      fail("submit", submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
+      // Submit was disabled while it ran; return focus to it so the next try is one key away.
+      pendingFocusRef.current = "submit";
     } finally {
       setSubmitting(false);
     }
@@ -897,7 +915,7 @@ export function RecorderUploader({
     : preparing ? "OPENING MICROPHONE"
     : recordedAudio ? `RECORDED · ${formatDuration(elapsed)}`
     : selected ? `SELECTED · ${filename}${fileSeconds !== null ? ` · ${formatDuration(fileSeconds)}` : ""}`
-    : live ? "READY TO ANALYZE · Saved audio uploads on submit" : "DEMO ONLY · Nothing is sent to AWS";
+    : live ? "READY TO RECORD · Nothing uploads until you submit" : "DEMO ONLY · Nothing is sent to AWS";
 
   const livePanels = (withNotice: boolean) => (
         <section className="flex min-w-0 flex-col gap-3" aria-label="Live transcript">
@@ -967,6 +985,8 @@ export function RecorderUploader({
           <p className={hint}>WAV, MP3, M4A or WebM, up to {maxMegabytes} MB.</p>
         </div>}
       </div>}
+      {/* Before audio is ready, an error sits right under the control that caused it. */}
+      {!readyLayout && error && <p className="text-sm font-semibold text-rust on-dark:text-amber" role="alert">{error}</p>}
 
       {awsStreamingEnabled && user && (
         <p className={hint}>While you record, Amazon Transcribe receives microphone audio for live text and pace.</p>
@@ -1020,11 +1040,12 @@ export function RecorderUploader({
           </div>
         </div>
       )}
-      {countdown === null && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
+      {/* With nothing recorded or chosen, an error replaces the "ready" line instead of contradicting it. */}
+      {countdown === null && !(error && !selected && !recording && !preparing) && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
         {recording && !paused && <span aria-hidden="true" className="recording-dot size-2.5 shrink-0 rounded-full bg-[#ff6b5e]" />}
         <span>{statusText}</span>
       </p>}
-      {error && <p className="text-sm font-semibold text-rust on-dark:text-amber" role="alert">{error}</p>}
+      {readyLayout && error && <p className="text-sm font-semibold text-rust on-dark:text-amber" role="alert">{error}</p>}
 
       {/* Ready: the take, then the one main action, then the ways to change it. */}
       {selected && (

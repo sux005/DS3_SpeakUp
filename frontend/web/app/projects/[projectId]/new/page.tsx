@@ -8,8 +8,8 @@ import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { MascotCoach } from "@/components/MascotCoach";
-import { recorderBubble } from "@/lib/recorder-bubble";
-import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
+import { guideLine } from "@/lib/recorder-bubble";
+import { RecorderUploader, type RecorderError, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
 import { getProject, notFoundDetail } from "@/lib/recordings";
@@ -23,6 +23,7 @@ function NewAttemptContent() {
   const router = useRouter();
   const { projects, limits, ready, createRecording, error, live, loadError, reload } = useAppStore();
   const [status, setStatus] = useState<RecorderStatus>("idle");
+  const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
   if (!ready) return <PageShell><NewAttemptSkeleton /></PageShell>;
   if (loadError) return <PageShell><LoadFailed message={loadError} onRetry={reload} /></PageShell>;
   const project = getProject(projects, projectId);
@@ -43,7 +44,8 @@ function NewAttemptContent() {
         title="Record or upload"
         subtitle={live ? "Record a new attempt and we’ll process it in your SpeakUp account." : "Try the local recording flow. Speech scoring requires the AWS pipeline, which is not connected here."}
       />
-      {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
+      {/* The recorder already shows a failed save; announce it once. */}
+      {error && error !== recorderError?.message && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
       <section data-surface="dark" aria-labelledby="add-audio-title" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-10">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
@@ -58,10 +60,11 @@ function NewAttemptContent() {
             maxAudioDurationSeconds={limits.max_audio_duration_seconds}
             onSubmit={submit}
             onStatusChange={setStatus}
+            onErrorChange={setRecorderError}
           />
           <p className="text-sm text-cream/80">{live ? "Audio is uploaded securely for processing." : "Audio stays in this browser session and is not uploaded to AWS."}</p>
         </div>
-        <MascotCoach state="recording">{recorderBubble[status]}</MascotCoach>
+        <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>
 
     </PageShell>
