@@ -40,6 +40,11 @@ export function formatScore(score: number | null) {
   return score === null ? "Not scored" : `${score}/4`;
 }
 
+/** A recording that was deleted, or is being purged: there is nothing left to process or review. */
+export function isRemoved(status: Recording["status"]) {
+  return status === "DELETED" || status === "PURGE_PENDING";
+}
+
 /**
  * Detail for a link that matches no presentation or recording. With accounts
  * (AWS mode) the data lives in the account, not in this browser.

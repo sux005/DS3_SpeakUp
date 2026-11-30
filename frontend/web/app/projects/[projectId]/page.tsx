@@ -15,7 +15,7 @@ import {
   formatDate,
   formatTake,
   getProject,
-  getTakes, notFoundDetail } from "@/lib/recordings";
+  getTakes, isRemoved, notFoundDetail } from "@/lib/recordings";
 import type { Take } from "@/lib/types";
 
 const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_132px]";
@@ -27,6 +27,7 @@ function TakeResult({ take }: { take: Take }) {
   }
   if (take.status === "COMPLETE") return "Local demo · no scores";
   if (take.status === "FAILED") return take.failure_reason ?? "Failed";
+  if (isRemoved(take.status)) return "Removed";
   return "Processing…";
 }
 
@@ -38,7 +39,8 @@ function TakeAction({ take }: { take: Take }) {
       </ButtonLink>
     );
   }
-  if (take.status === "FAILED") return null;
+  // Nothing to open for a failed or removed take.
+  if (take.status === "FAILED" || isRemoved(take.status)) return null;
   return (
     <ButtonLink variant="secondary" href={`/recordings/${take.recording_id}/analyzing`}>
       Status →
