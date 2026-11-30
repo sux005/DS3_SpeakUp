@@ -313,6 +313,78 @@ alone do not establish deployed or production security.
 | A deleted Cognito domain remains a Google redirect | Deployment instructions require removing its redirect URI before stack deletion. | Include that cleanup in any future stack removal; the domain can be reclaimed. |
 | Retained or deleted recordings persist longer than expected | Stateful resources are retained on stack deletion; lifecycle and purge behavior are documented separately. | Verify retention and permanent version purge in the deployed environment before promising deletion timing. |
 
+### Security review (November 29, 2026)
+
+This review covers the hosted demo: the Vercel frontend at
+<https://ds3speakup.vercel.app> and the development stack `speakup-dev`
+(account `110359221190`, `us-east-2`). It used only read-only checks, the
+repository's tests, and earlier recorded findings. It made no cross-user,
+destructive, or authenticated requests. It shows which controls were observed;
+it does not guarantee the system is secure.
+
+**Current observations (read-only checks on November 29):**
+
+- **Storage.** The data bucket blocks all four kinds of public access, is not
+  public by policy, enforces bucket-owner object ownership, encrypts by default
+  (AES256), keeps versions, and denies requests that do not use TLS. Abandoned
+  multipart uploads expire after 7 days and deleted object versions after 30
+  days. Bucket CORS allows only `http://localhost:3000` and
+  `https://ds3speakup.vercel.app`.
+- **API.** Every route except `GET /health` uses the Cognito JWT authorizer,
+  which checks this user pool's issuer and the app client as audience.
+  Without a token, or with a malformed one, `GET /projects` returned 401. A
+  CORS preflight from the hosted origin was allowed; one from an unlisted
+  origin got no allow-origin header. The AWS live-transcription route is not
+  deployed, matching the demo's setting.
+- **Sign-in.** The app client has no client secret, uses SRP password
+  sign-in and refresh tokens only, issues 1-hour access tokens and 7-day
+  refresh tokens, supports token revocation, and hides whether an account
+  exists. In this development pool, MFA is optional, anyone can sign up, and
+  deletion protection is off.
+- **Permissions and logs.** Each of the six Lambda functions has its own role
+  with one inline policy and no attached managed policies. No Lambda
+  environment variable name suggests a stored secret or access key. Lambda and
+  Step Functions logs are kept for 14 days, and the workflow logs errors only,
+  without execution data.
+- **Frontend.** The production build contains no development guest bridge
+  (`/api/speakup/session` returns 404). The site sends HSTS but no Content
+  Security Policy or other security headers. Cognito tokens are kept in the
+  browser's `localStorage` (the default for `amazon-cognito-identity-js`), so a
+  script-injection bug could read them. `npm audit --omit=dev` reported no known
+  vulnerabilities in production dependencies.
+
+**Historical evidence, not rechecked:** the
+[November 20 check](../infra/README.md#development-security-check-2026-11-20)
+found an Organizations explicit deny in an IAM simulation of the API role, and
+confirmed that the role policies limit object access to the bucket's `users/*`
+prefix. Neither was repeated here.
+
+**Source and test evidence:** on November 29, 137 backend tests passed for
+the API handler, storage keys, signed S3 requests, repositories and processor
+workflow. They cover owner-scoped keys and rejection of path traversal, owner
+checks on artifact and delete routes, hiding other owners' recordings,
+cursors bound to one owner and project, signed uploads bound to length,
+checksum and owner, and rejection of workflow events or artifacts that belong
+to another recording or rubric. These tests use mocks, so they show the code's
+intent, not the deployed behaviour.
+
+**Remaining gaps:**
+
+- No authenticated two-user test has run against the deployed API, so
+  cross-owner isolation, signed-URL boundaries and expiry, deletion, and version
+  purge are unverified in AWS.
+- The effect of the Organizations deny on runtime permissions is unresolved.
+- There is no Content Security Policy, which matters more because tokens are
+  in `localStorage`. Adding one needs a hash or nonce for the inline theme
+  script.
+- Development sign-in allows open sign-up with optional MFA. That suits a
+  demo, but the production settings (required TOTP MFA, Google sign-in
+  refused) exist only in templates; no production stack is deployed.
+- The proposed opt-out from AWS using Transcribe content has not been
+  checked.
+- Template linting (`cfn-lint`) and policy checks (`cfn-guard`) have not been
+  run.
+
 ## Validation and rollout
 
 Run backend tests with
