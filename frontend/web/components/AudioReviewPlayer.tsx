@@ -4,7 +4,7 @@
 // element's currentTime is the one playback clock: the time display, the
 // progress bar, the markers and (through onTimeChange) the transcript all read it.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { clusterMoments, momentKindLabels, nextMoment, replayStart, type MomentCluster, type MomentKind, type ReviewMoment } from "@/lib/markers";
 
 export type { ReviewMoment } from "@/lib/markers";
@@ -40,6 +40,9 @@ type AudioReviewPlayerProps = {
 // play() also rejects when a pause or another seek interrupts it (AbortError).
 // Only a real refusal, such as the browser blocking autoplay, is worth reporting.
 const interrupted = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+
+// Seconds moved by each key on the position slider.
+const KEY_STEPS: Record<string, number> = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 30, PageDown: -30 };
 
 function formatClock(seconds: number) {
   const safeSeconds = Number.isFinite(seconds) && seconds >= 0 ? seconds : 0;
@@ -158,6 +161,16 @@ export function AudioReviewPlayer({
     onTimeChange?.(nextTime);
   };
 
+  // The slider's fine step keeps dragging smooth, but one arrow press would move only
+  // 10 ms, so the keys below seek by KEY_STEPS instead. Home and End stay with the browser.
+  const seekByKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    const step = KEY_STEPS[event.key];
+    const audio = audioRef.current;
+    if (step === undefined || !audio) return;
+    event.preventDefault();
+    seek(audio.currentTime + step);
+  };
+
   const togglePlayback = async () => {
     const audio = audioRef.current;
     if (!audio || !audioUrl) return;
@@ -273,8 +286,10 @@ export function AudioReviewPlayer({
           step={0.01}
           value={Math.min(currentTime, max || 1)}
           onChange={(event) => seek(Number(event.target.value))}
+          onKeyDown={seekByKey}
           disabled={unavailable || !max}
           aria-label="Recording position"
+          aria-valuetext={`${formatClock(Math.min(currentTime, max || currentTime))} of ${duration === null ? "unknown length" : formatClock(duration)}`}
           className="w-full accent-amber disabled:opacity-50"
         />
       </div>
