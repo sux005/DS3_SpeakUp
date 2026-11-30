@@ -148,8 +148,8 @@ requires guest mode and is disabled in production. Builds without
 `NEXT_PUBLIC_SPEAKUP_API_URL` show a site-wide sample-data banner. Vercel CLI
 deploys run from `frontend/web/` (project Root Directory `.`) and upload only
 the `frontend/web/.vercelignore` allowlist. The home page shows the dusk-jungle
-artwork (`public/scenery/`) and a short, skippable guide introduction remembered in
-`localStorage`; `/how-it-works` explains the flow and `/rubric` the scoring. Transcript review uses
+artwork (`public/scenery/`) and an optional first-time walkthrough (welcome modal,
+then coachmarks on real controls) whose progress is kept in `localStorage`; `/how-it-works` explains the flow and `/rubric` the scoring. Transcript review uses
 timed words with filler highlighting, filters, and click-to-seek playback.
 Recording, the single start/resume countdown, Pause / Resume, preview, retake
 confirmation, and provisional live transcript and pace run in the browser. Pause
