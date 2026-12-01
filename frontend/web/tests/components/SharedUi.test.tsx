@@ -10,7 +10,7 @@ describe("shared UI components", () => {
     render(<Button variant="accent" aria-label="save" onClick={onClick}>Save</Button>);
     const button = screen.getByRole("button", { name: "save" });
     expect(button.getAttribute("type")).toBe("button");
-    expect(button.className).toContain("bg-peach");
+    expect(button.className).toContain("bg-amber");
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });

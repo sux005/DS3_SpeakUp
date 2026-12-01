@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecorderUploader } from "@/components/RecorderUploader";
 
@@ -6,7 +6,7 @@ const createObjectURL = vi.fn(() => "blob:preview");
 const revokeObjectURL = vi.fn();
 
 function choose(file: File) {
-  fireEvent.change(screen.getByLabelText("↑ Upload audio"), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText("Upload audio"), { target: { files: [file] } });
 }
 
 describe("RecorderUploader", () => {
@@ -91,6 +91,32 @@ describe("RecorderUploader", () => {
     expect(screen.queryByRole("button", { name: "Analyze demo recording" })).toBeNull();
   });
 
+  it("tells the page about the current error, and clears it once a good file is chosen", async () => {
+    const onErrorChange = vi.fn();
+    render(<RecorderUploader maxAudioBytes={4} maxAudioDurationSeconds={90} onSubmit={vi.fn()} onErrorChange={onErrorChange} />);
+    expect(onErrorChange).toHaveBeenLastCalledWith(null);
+    choose(new File([new Uint8Array(5)], "large.mp3", { type: "audio/mpeg" }));
+    await screen.findByRole("alert");
+    expect(onErrorChange).toHaveBeenLastCalledWith({ kind: "file", message: expect.stringContaining("That file is too large") });
+    // The error replaces the idle "ready" line rather than sitting under it.
+    expect(screen.queryByText("DEMO ONLY · Nothing is sent to AWS")).toBeNull();
+    choose(new File(["ok"], "ok.mp3", { type: "audio/mpeg" }));
+    await screen.findByText(/SELECTED · ok\.mp3/);
+    expect(onErrorChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it("reports a failed submission as a submit error and puts focus back on submit", async () => {
+    const onErrorChange = vi.fn();
+    const onSubmit = vi.fn().mockRejectedValue(new Error("The upload didn’t finish. Check your connection and try again."));
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={onSubmit} onErrorChange={onErrorChange} />);
+    choose(new File(["audio"], "talk.wav", { type: "audio/wav" }));
+    const submit = await screen.findByRole("button", { name: "Analyze demo recording" });
+    fireEvent.click(submit);
+    expect((await screen.findByRole("alert")).textContent).toBe("The upload didn’t finish. Check your connection and try again.");
+    expect(onErrorChange).toHaveBeenLastCalledWith({ kind: "submit", message: "The upload didn’t finish. Check your connection and try again." });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" })));
+  });
+
   it("clears a selected file, preview, and filename when discarded", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
     choose(new File(["audio"], "discard.webm", { type: "audio/webm" }));
@@ -109,7 +135,7 @@ describe("RecorderUploader", () => {
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined });
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "● Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("does not support microphone recording");
   });
@@ -122,8 +148,56 @@ describe("RecorderUploader", () => {
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "● Record audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Microphone access was unavailable"));
+    expect(screen.getByRole("alert").textContent).toContain("upload a file");
+  });
+
+  it("turns Record into Cancel while the microphone opens, keeps focus, and releases a late microphone", async () => {
+    let grant: (stream: MediaStream) => void = () => {};
+    const stop = vi.fn();
+    const getUserMedia = vi.fn(() => new Promise<MediaStream>((resolve) => { grant = resolve; }));
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    const record = screen.getByRole("button", { name: "Record audio" });
+    record.focus();
+    fireEvent.click(record);
+    const cancel = await screen.findByRole("button", { name: "Cancel microphone" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(await screen.findByRole("button", { name: "Record audio" })).toBeTruthy();
+    // The browser answers after the person gave up: the microphone is released, not recorded.
+    await act(async () => grant({ getTracks: () => [{ stop }] } as unknown as MediaStream));
+    expect(stop).toHaveBeenCalled();
+    expect(screen.queryByText(/RECORDING/)).toBeNull();
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("points to the browser's permission prompt when the microphone takes a while", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn(() => new Promise<MediaStream>(() => {})) } });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByText("OPENING MICROPHONE")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4000));
+    expect(screen.getByText(/WAITING FOR MICROPHONE PERMISSION/)).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("does not suggest uploading where there is no upload control", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockRejectedValue(new DOMException("unsupported", "NotSupportedError")) },
+    });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} allowUpload={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This browser could not start audio recording. Try another browser."));
   });
 });

@@ -94,7 +94,12 @@ describe("AudioReviewPlayer timeline markers", () => {
   it("shows a legend for the marker kinds present", () => {
     renderPlayer();
     const legend = screen.getByRole("list", { name: "Marker legend" });
-    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Filler word", "Pause inside a sentence", "Coaching moment"]);
+    expect(within(legend).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Filler word", "Pause inside a sentence", "Coaching moment", "Numbers above markers count moments close together"]);
+  });
+
+  it("only explains grouped markers when some moments are grouped", () => {
+    render(<AudioReviewPlayer audioUrl="blob:audio" durationSeconds={100} moments={[{ id: "a", at: 10, label: "Filler “um”", kind: "filler" }, { id: "b", at: 80, label: "Pause", kind: "pause" }]} />);
+    expect(screen.queryByText(/count moments close together/)).toBeNull();
   });
 
   it("steps to the next and previous moment from the current time", () => {

@@ -1,54 +1,55 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { Ammonite, Egg, FernCluster, Perch, SiteFooter, ValleyBackdrop } from "@/components/Scenery";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { DuskScene } from "@/components/DuskScene";
+import { SiteFooter } from "@/components/Scenery";
 
 describe("Scenery", () => {
-  it("keeps every drawing out of the accessibility tree", () => {
-    const { container } = render(
-      <>
-        <ValleyBackdrop className="scene" />
-        <FernCluster />
-        <FernCluster shape="low" className="low" />
-        <Egg />
-        <Egg cracked />
-        <Ammonite />
-      </>,
-    );
+  it("keeps the artwork out of the accessibility tree", () => {
+    const { container } = render(<DuskScene className="scene" />);
+    const scene = container.querySelector(".scene")!;
+    expect(scene.getAttribute("aria-hidden")).toBe("true");
     expect(screen.queryByRole("img")).toBeNull();
-    expect(container.querySelector(".scene")!.getAttribute("aria-hidden")).toBe("true");
-    for (const svg of container.querySelectorAll(":scope > svg")) {
-      expect(svg.getAttribute("aria-hidden")).toBe("true");
-    }
+    expect(scene.querySelector("img")!.getAttribute("alt")).toBe("");
   });
 
-  it("builds the valley from separate layers, with mist and fireflies as plain elements", () => {
-    const { container } = render(<ValleyBackdrop />);
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
-    expect(container.querySelectorAll("div.scene-mist")).toHaveLength(2);
-    expect(container.querySelectorAll(".scene-fireflies span")).toHaveLength(6);
+  it("serves local, pre-sized crops: the full scene on wide screens and a portrait crop on phones", () => {
+    const { container } = render(<DuskScene />);
+    const source = container.querySelector("source")!;
+    const image = container.querySelector("img")!;
+    expect(source.getAttribute("media")).toBe("(max-width: 47.99rem)");
+    expect(source.getAttribute("srcset")).toBe("/scenery/dusk-jungle-portrait-480.webp 480w, /scenery/dusk-jungle-portrait-768.webp 768w");
+    expect(image.getAttribute("srcset")).toBe("/scenery/dusk-jungle-640.webp 640w, /scenery/dusk-jungle-1024.webp 1024w, /scenery/dusk-jungle-1536.webp 1536w");
+    expect(image.getAttribute("src")).toBe("/scenery/dusk-jungle-1024.webp");
   });
 
-  it("seats whatever it is given on the rock ledge", () => {
-    render(<Perch className="w-40"><span>sitter</span></Perch>);
-    expect(screen.getByText("sitter")).toBeTruthy();
+  it("loads lazily unless it is the first screen, and sits on a fallback colour", () => {
+    const { container, rerender } = render(<DuskScene />);
+    expect(container.querySelector("img")!.getAttribute("loading")).toBe("lazy");
+    rerender(<DuskScene eager position="50% 45%" />);
+    const image = container.querySelector("img")!;
+    expect(image.getAttribute("loading")).toBe("eager");
+    expect(image.getAttribute("fetchpriority")).toBe("high");
+    expect(image.style.objectPosition).toBe("50% 45%");
+    expect(container.querySelector(".dusk-scene")).toBeTruthy();
   });
 
-  it("sways each fern clump as a whole and offsets the low one", () => {
-    const { container } = render(<><FernCluster /><FernCluster shape="low" /></>);
-    const [tall, low] = container.querySelectorAll("svg.fern-sway");
-    expect((tall as SVGElement).style.animationDelay).toBe("");
-    expect((low as SVGElement).style.animationDelay).toBe("-2.4s");
+  it("hides the image if it fails, leaving the fallback colour instead of a broken-image box", () => {
+    const { container } = render(<DuskScene />);
+    const image = container.querySelector("img")!;
+    expect(image.className).not.toContain("invisible");
+    fireEvent.error(image);
+    expect(image.className).toContain("invisible");
   });
 
-  it("only cracks the egg when asked", () => {
-    const { container, rerender } = render(<Egg />);
-    const whole = container.querySelectorAll("path").length;
-    rerender(<Egg cracked />);
-    expect(container.querySelectorAll("path").length).toBe(whole + 1);
-  });
-
-  it("renders the footer with its credit", () => {
-    render(<SiteFooter />);
+  it("renders the footer with its credit and the build's data mode", () => {
+    vi.stubEnv("NEXT_PUBLIC_SPEAKUP_API_URL", "");
+    const { unmount } = render(<SiteFooter />);
     expect(screen.getByRole("contentinfo").textContent).toContain("DS3 at UC San Diego");
+    expect(screen.getByText("LOCAL DEMO")).toBeTruthy();
+    unmount();
+    vi.stubEnv("NEXT_PUBLIC_SPEAKUP_API_URL", "/api/speakup");
+    render(<SiteFooter />);
+    expect(screen.getByText("LIVE SYNC")).toBeTruthy();
+    vi.unstubAllEnvs();
   });
 });

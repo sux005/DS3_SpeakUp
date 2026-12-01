@@ -4,15 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/Button";
 import { MascotState } from "@/components/MascotState";
+import { MascotCoach } from "@/components/MascotCoach";
+import { guideLine } from "@/lib/recorder-bubble";
+import { ContextTips, RECORDER_TIPS } from "@/components/Walkthrough";
 import { PageHeading, PageShell } from "@/components/PageHeading";
-import { RecorderUploader, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
+import { RecorderUploader, type RecorderError, type RecorderStatus, type SubmitResult } from "@/components/RecorderUploader";
 import { useAuth } from "@/lib/auth";
 import { useAppStore } from "@/lib/live-store";
 import { PRACTICE_PROMPTS, PRACTICE_SECONDS, nextPrompt, promptDescription, type PracticePrompt } from "@/lib/practice-prompts";
 
 // The 2-minute warm-up speech. A newcomer gets a topic with a few things to talk
 // about, records for up to two minutes, and the take becomes their first
-// presentation: a starting score to compare later practice against.
+// presentation: a starting score. Later attempts added to that same presentation
+// are compared with it; other presentations are not.
 export default function PracticePage() {
   const router = useRouter();
   const { createProject, createRecording, limits, ready, error, live } = useAppStore();
@@ -23,6 +27,7 @@ export default function PracticePage() {
   const savedProject = useRef<{ title: string; id: string } | null>(null);
   const [prompt, setPrompt] = useState<PracticePrompt>(PRACTICE_PROMPTS[0]);
   const [status, setStatus] = useState<RecorderStatus>("idle");
+  const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
 
   // Pick a random topic after the first render, so the server and browser agree on the first paint.
   useEffect(() => {
@@ -79,18 +84,15 @@ export default function PracticePage() {
         crumb="MY PRESENTATIONS"
         crumbHref="/"
         title="2-minute practice speech"
-        subtitle="Talk about the topic below for up to two minutes. Your score becomes the starting point that later practice is compared against."
+        plainTitle
+        subtitle="Talk about the topic below for up to two minutes. Your warm-up gives you a starting point. It’s saved under My presentations: open it and choose New attempt to compare your practice."
       />
 
-      <section aria-labelledby="prompt-title" className="flex w-full flex-col gap-4 rounded-2xl border-2 border-outline bg-card p-6 md:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <p className="label">Your topic</p>
-            <h2 id="prompt-title" className="font-display text-3xl font-bold text-ink">{prompt.title}</h2>
-          </div>
-          <Button variant="secondary" disabled={status !== "idle"} onClick={() => setPrompt(nextPrompt(prompt))}>
-            Another topic
-          </Button>
+      {/* The topic reads as open text above the one contained workspace, the recorder. */}
+      <section aria-labelledby="prompt-title" className="flex w-full max-w-3xl flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="label">Your topic</p>
+          <h2 id="prompt-title" className="font-display text-3xl font-bold text-ink">{prompt.title}</h2>
         </div>
         <p className="text-[17px] text-ink">{prompt.intro}</p>
         <div>
@@ -100,23 +102,38 @@ export default function PracticePage() {
           </ul>
         </div>
         <p className="text-sm text-muted">You don’t have to cover every point or use them in order. Speak the way you would to a friend.</p>
+        {/* Changing the topic belongs with the topic, after you have read it. */}
+        <div>
+          <Button variant="secondary" disabled={status !== "idle"} onClick={() => setPrompt(nextPrompt(prompt))}>
+            Another topic
+          </Button>
+        </div>
       </section>
 
-      <section aria-label="Record your practice speech" className="flex w-full flex-col gap-3 rounded-2xl border-2 border-line bg-card p-6">
-        <h2 className="font-display text-2xl font-bold text-ink">Record when you’re ready</h2>
-        <p className="text-muted">Take a few seconds to think first if you like. Recording stops on its own at 2:00, or stop early when you’re done.</p>
-        {configured && !user && <p className="text-muted">You’ll sign in before your score is saved, so you can track progress over time.</p>}
-        {error && <p className="text-sm text-rust" role="alert">{error}</p>}
-        <RecorderUploader
-          live={live}
-          maxAudioBytes={limits.max_audio_upload_bytes}
-          maxAudioDurationSeconds={PRACTICE_SECONDS}
-          allowUpload={false}
-          submitLabel="Score my practice speech"
-          onStatusChange={onStatusChange}
-          onSubmit={submit}
-        />
+      <section data-surface="dark" aria-labelledby="record-title" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-10">
+        <div className="flex min-w-0 flex-1 flex-col gap-5">
+          <div className="flex flex-col gap-1.5">
+            <h2 id="record-title" className="font-display text-2xl font-bold text-cream">Record when you’re ready</h2>
+            <p className="max-w-xl text-cream/85">Take a few seconds to think first if you like. Recording stops on its own at 2:00, or stop early when you’re done.</p>
+            {configured && !user && <p className="max-w-xl text-cream/85">You’ll sign in before your score is saved, so you can track progress over time.</p>}
+          </div>
+          {/* The recorder already shows a failed save; announce it once. */}
+          {error && error !== recorderError?.message && <p className="text-sm font-semibold text-amber" role="alert">{error}</p>}
+          <RecorderUploader
+            live={live}
+            maxAudioBytes={limits.max_audio_upload_bytes}
+            maxAudioDurationSeconds={PRACTICE_SECONDS}
+            allowUpload={false}
+            submitLabel="Score my practice speech"
+            onStatusChange={onStatusChange}
+            onErrorChange={setRecorderError}
+            onSubmit={submit}
+          />
+        </div>
+        <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>
+      {/* After a finished walkthrough, point out the recorder once, only while it is idle. */}
+      <ContextTips area="recorder" steps={RECORDER_TIPS} ready={status === "idle" && !signInOpen} />
     </PageShell>
   );
 }

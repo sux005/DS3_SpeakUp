@@ -7,7 +7,7 @@ export function RubricScore({ score }: { score: number | null }) {
   }
   return (
     <div className="flex items-center gap-3">
-      <p className="font-display text-2xl font-bold text-teal">
+      <p className="text-2xl font-bold text-teal tabular-nums">
         {score}
         <span className="text-lg text-muted"> of 4</span>
       </p>

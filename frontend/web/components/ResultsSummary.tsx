@@ -7,7 +7,7 @@
 
 import { useId } from "react";
 import { ButtonLink } from "@/components/Button";
-import { Mascot } from "@/components/Mascot";
+import { PixelGuide } from "@/components/PixelGuide";
 import { replayStart } from "@/lib/markers";
 import { formatClock } from "@/lib/recordings";
 import { buildEvidence, buildNextStep, buildTakeaway, type Source, type TakeawayLine } from "@/lib/takeaway";
@@ -38,7 +38,7 @@ function CoachingNotes({ text }: { text: string }) {
           .filter((row) => row.length > 1 && !row.every((cell) => /^[-:]+$/.test(cell)));
         const headings = rows[0] ?? [];
         return <div key={blockIndex} className="grid gap-3 md:grid-cols-2">
-          {rows.slice(1).map((row, rowIndex) => <div key={rowIndex} className="rounded-xl border border-line bg-card p-4">
+          {rows.slice(1).map((row, rowIndex) => <div key={rowIndex} className="rounded-md border border-line bg-card p-4">
             <h4 className="font-bold"><CoachingText text={row[1] ?? row[0] ?? ""} /></h4>
             {row.slice(2).map((cell, cellIndex) => <p key={cellIndex} className="mt-2">
               <span className="font-semibold">{headings[cellIndex + 2] ?? "Detail"}: </span><CoachingText text={cell} />
@@ -63,9 +63,9 @@ function CoachingNotes({ text }: { text: string }) {
 
 function Line({ line, canSeek, onSeek }: { line: TakeawayLine; canSeek: boolean; onSeek: (seconds: number) => void }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border-2 border-line bg-card p-4">
+    <div className="flex flex-col gap-1.5 border-t-2 border-line pt-4">
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${line.label === "Work on" ? "bg-peach text-night" : "bg-teal text-cream dark:text-night"}`}>{line.label}</span>
+        <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${line.label === "Work on" ? "bg-amber text-night" : "bg-teal text-cream dark:text-night"}`}>{line.label}</span>
         <span className="text-lg font-bold text-ink">{line.title}</span>
       </p>
       <p className="text-ink">{line.text}</p>
@@ -102,18 +102,18 @@ export function Takeaway({ review, metrics, canSeek, onSeek }: {
   const detailedCoaching = review.feedback?.feedback && /\n|\*\*/.test(review.feedback.feedback)
     ? review.feedback.feedback : null;
   return (
-    <section aria-labelledby="takeaway-heading" className="flex w-full gap-5 rounded-3xl bg-pale p-5 sm:gap-7 sm:p-7">
-      <Mascot state="results" className="hidden w-24 shrink-0 self-end sm:block md:w-28" sizes="192px" />
+    <section aria-labelledby="takeaway-heading" className="flex w-full gap-5 sm:gap-7">
+      <span aria-hidden="true" className="frame-portrait hidden w-24 shrink-0 self-start p-1.5 sm:block md:w-28"><PixelGuide className="w-full" sizes="112px" /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <h2 id="takeaway-heading" className="font-display text-2xl font-bold text-ink">Your takeaway</h2>
         {takeaway.overview.filter((text) => text !== detailedCoaching).map((text) => <p key={text} className="text-[17px] text-ink">{text}</p>)}
         {(takeaway.strength || takeaway.priority) && (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             {takeaway.strength && <Line line={takeaway.strength} canSeek={canSeek} onSeek={onSeek} />}
             {takeaway.priority && <Line line={takeaway.priority} canSeek={canSeek} onSeek={onSeek} />}
           </div>
         )}
-        {detailedCoaching && <details className="rounded-xl border border-line bg-card p-4">
+        {detailedCoaching && <details className="rounded-md border border-line bg-card p-4">
           <summary className="cursor-pointer font-semibold text-teal">Read detailed coaching</summary>
           <CoachingNotes text={detailedCoaching} />
         </details>}
@@ -176,7 +176,7 @@ export function EvidenceList({ review, metrics, canSeek, onSeek }: {
   );
 }
 
-/** The one thing to practise next, with where the advice came from. */
+/** The one thing to practice next, with where the advice came from. */
 export function NextStep({ review, metrics, practiceHref }: {
   review: RecordingReview;
   metrics?: AnalysisMetrics;
@@ -184,7 +184,7 @@ export function NextStep({ review, metrics, practiceHref }: {
 }) {
   const step = buildNextStep(review, metrics);
   return (
-    <section aria-labelledby="next-step-heading" className="flex w-full flex-col gap-4 rounded-2xl border-2 border-outline bg-card p-5 sm:p-7 md:flex-row md:items-center md:justify-between md:gap-8">
+    <section aria-labelledby="next-step-heading" data-tour="next-step" className="flex w-full flex-col gap-4 border-y-2 border-line py-6 md:flex-row md:items-center md:justify-between md:gap-8">
       <div className="flex min-w-0 flex-col gap-1.5">
         <h2 id="next-step-heading" className="font-display text-2xl font-bold text-ink">Your next practice step</h2>
         <p className="text-[17px] text-ink">{step.text}</p>

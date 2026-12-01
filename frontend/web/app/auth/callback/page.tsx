@@ -38,6 +38,7 @@ function Callback() {
 
   return (
     <PageShell>
+      <h1 className="sr-only">{error ? "Sign-in problem" : "Finishing sign-in"}</h1>
       {error ? (
         <MascotState message={error}><ButtonLink href="/">Back to SpeakUp</ButtonLink></MascotState>
       ) : (
