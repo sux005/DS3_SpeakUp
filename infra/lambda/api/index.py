@@ -152,10 +152,12 @@ def _streaming_session() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def recording_hashes() -> Any:
+    """Return the DynamoDB table that maps an audio checksum to its recording."""
     return boto3.resource("dynamodb").Table(os.environ["RECORDING_HASHES_TABLE"])
 
 
 def checksum_hex(value: Any) -> str:
+    """Convert a Base64 SHA-256 checksum to hex, or raise if it is not one."""
     digest = sha256_base64_to_hex(value)
     if digest is None:
         raise PayloadValidationError("sha256 must be the Base64 SHA-256 of the audio file")
@@ -163,10 +165,16 @@ def checksum_hex(value: Any) -> str:
 
 
 def hash_key(user_id: str, project_id: str, checksum: str) -> dict[str, str]:
+    """Build the recording-hash table key for one user, presentation and checksum."""
     return {"user_id": user_id, "project_hash": f"{project_id}#{checksum_hex(checksum)}"}
 
 
 def duplicate_recording_id(store: SpeakUpPayloadStore, user_id: str, project_id: str, checksum: str) -> str | None:
+    """Return the ID of a live recording with the same audio in this presentation, if any.
+
+    Failed, deleted and purging recordings do not count as duplicates.
+    """
+
     existing = recording_hashes().get_item(
         Key=hash_key(user_id, project_id, checksum), ConsistentRead=True
     ).get("Item")
@@ -183,6 +191,12 @@ def duplicate_recording_id(store: SpeakUpPayloadStore, user_id: str, project_id:
 
 
 def claim_recording_hash(store: SpeakUpPayloadStore, recording: Recording) -> str | None:
+    """Claim this recording's checksum so the same audio is not processed twice.
+
+    Returns None when the claim succeeds (or the recording has no checksum),
+    or the ID of the live recording that already owns the checksum.
+    """
+
     checksum = recording.source_sha256
     if not checksum:
         return None  # Legacy reservations have no browser-verified checksum.
@@ -221,6 +235,7 @@ def reply(code: int, body: Any, *, headers: dict[str, str] | None = None) -> dic
     """Build an API Gateway HTTP API JSON response."""
 
     def encode(value: Any) -> Any:
+        """Turn DynamoDB Decimals into int or float for JSON; anything else becomes a string."""
         if isinstance(value, Decimal):
             return int(value) if value == value.to_integral_value() else float(value)
         return str(value)

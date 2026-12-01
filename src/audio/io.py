@@ -32,6 +32,7 @@ def _run_ffmpeg_bounded(command: list[str], destination: Path, max_bytes: int) -
     stream_errors: list[Exception] = []
 
     def copy_output() -> None:
+        """Stream the decoder's stdout into the destination file and count the bytes."""
         nonlocal total
         try:
             assert process.stdout is not None
