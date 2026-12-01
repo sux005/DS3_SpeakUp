@@ -105,7 +105,7 @@ test.describe("fixture-backed presentation navigation", () => {
       buffer: Buffer.from("RIFF----WAVEfmt "),
     });
     await expect(page.getByText("SELECTED · practice.wav")).toBeVisible();
-    await page.getByRole("button", { name: "Start presentation with audio" }).click();
+    await page.getByRole("button", { name: "Score Audio" }).click();
 
     await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
     await expect(page.getByRole("heading", { name: /Analyzing/ })).toBeVisible();
@@ -121,7 +121,7 @@ test.describe("fixture-backed presentation navigation", () => {
       buffer: Buffer.from("not audio"),
     });
     await expect(page.locator('section[aria-label="Demo recording upload"] [role="alert"]')).toHaveText("Choose a WAV, MP3, M4A, or WebM audio file.");
-    await expect(page.getByRole("button", { name: "Start presentation with audio" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Score Audio" })).toHaveCount(0);
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -136,7 +136,7 @@ test.describe("fixture-backed presentation navigation", () => {
     await expect(page.getByText("SELECTED · take.wav")).toBeVisible();
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(page.getByText("DEMO ONLY · Nothing is sent to AWS")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start presentation with audio" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Score Audio" })).toHaveCount(0);
   });
 });
 
@@ -278,7 +278,7 @@ test.describe("theme and exception states", () => {
     const state = demoState(failedRecordingId, "DELETED");
     await page.addInitScript(({ key, value }) => window.localStorage.setItem(key, JSON.stringify(value)), { key: storageKey, value: state });
     await page.goto(`/recordings/${failedRecordingId}/analyzing`);
-    await expect(page.getByRole("heading", { name: "Recording unavailable" })).toBeVisible();
+    await expect(page.getByText("Recording not found.", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Analysis stages" })).toHaveCount(0);
   });
 

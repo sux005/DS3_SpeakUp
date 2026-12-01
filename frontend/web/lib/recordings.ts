@@ -7,13 +7,14 @@ export function getProject(projects: Project[], projectId: string) {
 // Attempt labels are display order; recording_id remains the durable identity.
 export function getTakes(recordings: Recording[], projectId: string): Take[] {
   return recordings
-    .filter((recording) => recording.project_id === projectId)
+    .filter((recording) => recording.project_id === projectId && !isRemoved(recording.status))
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.recording_id.localeCompare(b.recording_id))
     .map((recording, index) => ({ ...recording, take: index + 1 }));
 }
 
 export function getTake(recordings: Recording[], recordingId: string) {
   const recording = recordings.find((item) => item.recording_id === recordingId);
+  if (recording && isRemoved(recording.status)) return { ...recording, take: 0 };
   return recording && getTakes(recordings, recording.project_id).find((take) => take.recording_id === recordingId);
 }
 

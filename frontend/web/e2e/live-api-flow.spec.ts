@@ -185,7 +185,7 @@ async function uploadFromHome(page: Page, title = "Live rehearsal") {
     mimeType: "audio/wav",
     buffer: Buffer.from("RIFF----WAVEfmt "),
   });
-  await page.getByRole("button", { name: "Start presentation with audio" }).click();
+  await page.getByRole("button", { name: "Score Audio" }).click();
 }
 
 test("creates a project, uploads to the signed URL, and reaches a completed review", async ({ page }) => {
@@ -204,7 +204,7 @@ test("creates a project, uploads to the signed URL, and reaches a completed revi
   await expect(page.getByRole("button", { name: "update." })).toBeVisible();
 });
 
-test("keeps selected audio local until Start presentation with audio", async ({ page }) => {
+test("keeps selected audio local until Score Audio", async ({ page }) => {
   const { put, requests, writes } = await installLiveApi(page, { statuses: ["UPLOADED"] });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "+ New presentation" })).toBeEnabled();
@@ -215,11 +215,11 @@ test("keeps selected audio local until Start presentation with audio", async ({ 
     mimeType: "audio/wav",
     buffer: Buffer.from("RIFF----WAVEfmt "),
   });
-  await expect(page.getByRole("button", { name: "Start presentation with audio" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Score Audio" })).toBeEnabled();
   expect(requests).toEqual(initialRequests);
   expect(writes).toEqual([]);
 
-  await page.getByRole("button", { name: "Start presentation with audio" }).click();
+  await page.getByRole("button", { name: "Score Audio" }).click();
   await expect(put).resolves.toBe(true);
   expect(writes).toEqual(["POST /projects", "POST /uploads", "PUT audio"]);
 });

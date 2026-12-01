@@ -56,7 +56,7 @@ function NewAttemptContent() {
           </div>
           <RecorderUploader
             live={live}
-            submitLabel={live ? "Start presentation with audio" : "Analyze demo recording"}
+            submitLabel={live ? "Score Audio" : "Analyze demo recording"}
             maxAudioBytes={limits.max_audio_upload_bytes}
             maxAudioDurationSeconds={limits.max_audio_duration_seconds}
             onSubmit={submit}

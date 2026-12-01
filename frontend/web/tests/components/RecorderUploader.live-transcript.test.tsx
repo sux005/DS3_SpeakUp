@@ -440,7 +440,7 @@ describe("RecorderUploader live transcript", () => {
 
   it("does not submit audio during capture, preview, confirmation, or a cancelled retake", async () => {
     const onSubmit = vi.fn();
-    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} submitLabel="Start presentation with audio" />);
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} submitLabel="Score Audio" />);
 
     await beginRecording();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Stop recording" })));
@@ -451,7 +451,7 @@ describe("RecorderUploader live transcript", () => {
 
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Score Audio" })));
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 

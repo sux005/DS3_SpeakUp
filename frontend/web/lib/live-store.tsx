@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import limitsFallback from "@/data/account-limits.json";
 import {
   ApiError,
+  getTrash, manageRecording, type RecordingAction,
   createProject as createApiProject,
   EXAMPLE_PROJECT_ID,
   getExampleDownloadUrl,
@@ -27,6 +28,8 @@ const live = Boolean(process.env.NEXT_PUBLIC_SPEAKUP_API_URL);
 type Limits = typeof limitsFallback;
 type Store = {
   live: boolean;
+  listTrash: (cursor?: string) => Promise<{ items: Recording[]; next_cursor?: string }>;
+  manageRecording: (recording: Recording, action: RecordingAction, confirmation?: string) => Promise<void>;
   ready: boolean;
   error: string | null;
   projects: Project[];
@@ -81,6 +84,11 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
   const { configured: accounts, ready: authReady, user, getAccessToken } = useAuth();
   const owner = user?.sub ?? null;
+  const currentOwner = useRef(owner);
+  useEffect(() => { currentOwner.current = owner; }, [owner]);
+  const removed = useRef(new Set<string>());
+
+  useEffect(() => { removed.current.clear(); }, [owner]);
 
   // With accounts set up, every call carries the signed-in person's Cognito access token
   // and the deployed API scopes data to them. Without accounts, the token stays empty and
@@ -157,7 +165,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         // save that finished meanwhile (a guest's take right after sign-in). The server's lists
         // may have been read before that save, so keep those items rather than dropping them.
         setProjects((added) => keepAdded(listedProjects, added, (project) => project.project_id));
-        setRecordings((added) => keepAdded(listedRecordings, added, (recording) => recording.recording_id));
+        setRecordings((added) => keepAdded(listedRecordings, added, (recording) => recording.recording_id).filter((r) => !removed.current.has(r.recording_id)));
         setLimits({ ...limitsFallback, ...nextLimits } as Limits);
         setError(null);
         setLoadError(null);
@@ -173,6 +181,24 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     void load();
     return () => { active = false; };
   }, [run, listAll, accounts, authReady, owner, loadAttempt]);
+
+  const listTrash = useCallback((cursor?: string) => run((jwt) => getTrash(jwt, cursor)), [run]);
+  const changeRecording = useCallback(async (recording: Recording, action: RecordingAction, confirmation?: string) => {
+    if (recording.project_id === EXAMPLE_PROJECT_ID || isExampleRecording(recording.recording_id)) throw new Error("Example speeches are read-only.");
+    const requestedOwner = owner;
+    const result = await run((jwt) => manageRecording(jwt, recording, action, confirmation));
+    if (currentOwner.current !== requestedOwner) return;
+    const id = recording.recording_id;
+    if (action === "restore") {
+      removed.current.delete(id);
+      setRecordings((items) => upsertRecording(items, result as Recording));
+    } else {
+      removed.current.add(id);
+      setRecordings((items) => items.filter((item) => item.recording_id !== id));
+    }
+    setReviews((items) => { const next = { ...items }; delete next[id]; return next; });
+    setAudioUrls((items) => { const next = { ...items }; delete next[id]; return next; });
+  }, [run, owner]);
 
   const createProject = useCallback(async (title: string, description: string) => {
     try {
@@ -207,7 +233,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const refreshRecording = useCallback(async (recordingId: string) => {
     try {
       const recording = await run((jwt) => isExampleRecording(recordingId) ? getExampleRecording(jwt, recordingId) : getRecording(jwt, recordingId));
-      setRecordings((previous) => upsertRecording(previous, recording));
+      if (!removed.current.has(recordingId)) setRecordings((previous) => upsertRecording(previous, recording));
       setError(null);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -218,7 +244,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const loadReview = useCallback(async (recordingId: string) => {
     try {
       const review = await run((jwt) => loadRecordingReview(jwt, recordingId));
-      setReviews((previous) => ({ ...previous, [recordingId]: review }));
+      if (!removed.current.has(recordingId)) setReviews((previous) => ({ ...previous, [recordingId]: review }));
       setError(null);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -229,7 +255,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const loadAudio = useCallback(async (recordingId: string) => {
     try {
       const { download_url } = await run((jwt) => isExampleRecording(recordingId) ? getExampleDownloadUrl(jwt, recordingId) : getDownloadUrl(jwt, recordingId));
-      setAudioUrls((previous) => ({ ...previous, [recordingId]: download_url }));
+      if (!removed.current.has(recordingId)) setAudioUrls((previous) => ({ ...previous, [recordingId]: download_url }));
       setError(null);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -237,7 +263,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, [run]);
 
-  return <LiveContext.Provider value={{ live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio, loadError, reload }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ listTrash, manageRecording: changeRecording, live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio, loadError, reload }}>{children}</LiveContext.Provider>;
 }
 
 export function useAppStore(): Store {

@@ -96,7 +96,7 @@ describe("new attempt live recording", () => {
     expect(screen.getByLabelText("Live transcript").textContent).toContain("hello there");
     expect(harness.createRecording).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     await act(async () => { await Promise.resolve(); });
     expect(harness.createRecording).toHaveBeenCalledWith(
       "project-1", expect.any(Blob), expect.stringMatching(/^speakup-recording-.*\.webm$/),
@@ -109,7 +109,7 @@ describe("new attempt live recording", () => {
     const file = new File(["audio"], "speech.wav", { type: "audio/wav" });
     fireEvent.change(screen.getByLabelText("Upload audio"), { target: { files: [file] } });
     expect(harness.createRecording).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
 
     await waitFor(() => expect(harness.createRecording).toHaveBeenCalledWith("project-1", file, "speech.wav"));
     expect(FakeRecognition.latest).toBeNull();

@@ -38,7 +38,7 @@ async function uploadHome(page: Page, title?: string) {
     mimeType: "audio/wav",
     buffer: Buffer.from("RIFF----WAVEfmt "),
   });
-  await page.getByRole("button", { name: "Start presentation with audio" }).click();
+  await page.getByRole("button", { name: "Score Audio" }).click();
 }
 
 test.describe("home and project route states", () => {
@@ -57,7 +57,7 @@ test.describe("home and project route states", () => {
 
     await page.getByRole("button", { name: "+ New presentation" }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: "fallback.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") });
-    await page.getByRole("button", { name: "Start presentation with audio" }).click();
+    await page.getByRole("button", { name: "Score Audio" }).click();
     await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: /^Presentation [A-Z][a-z]{2} \d{1,2}$/ })).toBeVisible();
   });
@@ -107,8 +107,8 @@ test.describe("analyzing and results route states", () => {
   test("treats purge-pending recordings as unavailable", async ({ page }) => {
     await setState(page, baseState([recording("purged", "PURGE_PENDING", "2026-11-02T00:00:00.000Z")]));
     await page.goto("/recordings/purged/analyzing");
-    await expect(page.getByRole("heading", { name: "Recording unavailable" })).toBeVisible();
-    await expect(page.getByText("This recording is unavailable.")).toBeVisible();
+    await expect(page.getByText("Recording not found.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All presentations", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Analysis stages" })).toHaveCount(0);
   });
 
@@ -187,4 +187,34 @@ test.describe("responsive route smoke", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "MY PRESENTATIONS" })).toBeFocused();
   });
+});
+
+test("moves a local recording through Trash, restore and permanent confirmation", async ({ page }) => {
+  await page.goto("/trash");
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: storageKey, value: baseState([recording("manage-local", "COMPLETE", "2026-11-02T00:00:00.000Z")]) });
+  await page.goto("/projects/coverage-project");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("link", { name: "Review →" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await expect(page.getByText("No attempts yet.", { exact: false })).toBeVisible();
+  await page.goto("/trash");
+  await page.reload();
+  await expect(page.getByText("ID: manage-local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.goto("/projects/coverage-project");
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await page.goto("/trash");
+  await page.getByRole("button", { name: "Delete permanently", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
+  await dialog.getByRole("textbox").fill("manage-local");
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
 });
