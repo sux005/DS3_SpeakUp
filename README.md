@@ -9,14 +9,13 @@ not been evaluated for whether it improves anyone's speaking.
 
 **Status:** the AWS backend is deployed for development, and the web app in
 `frontend/web` can run in three ways: on sample data with no AWS, connected to
-AWS through a local guest session, or connected to AWS with real accounts
-(email and password, or Google). See [step 4](#4-run-the-web-app).
+AWS through a local guest session, or connected to AWS with email and password
+accounts. See [docs/SETUP.md](docs/SETUP.md#4-run-the-web-app).
 
 ## Using SpeakUp
 
 1. **Sign in.** Press **SIGN IN** in the top-right corner or open `/login`.
-   Use your email and a
-   password, or **Continue with Google** when it is turned on. New accounts get
+   Use your email and a password. New accounts get
    a 6-digit code by email to confirm. Your presentations and scores are saved
    to your account, so you can come back and compare your attempts over time.
 2. **Start a presentation.** Press **+ New presentation**. Give it a title if
@@ -41,8 +40,8 @@ starting point and is saved as its own presentation: open it from **MY
 PRESENTATIONS** and choose **+ New attempt** to compare your practice. It is not
 compared with your other presentations. Sign in before
 recording to use the live transcript when AWS streaming is enabled. If you
-already recorded a warm-up while signed out, use email sign-in to keep it.
-Google sign-in leaves the recording page. The saved scores come from analysis
+already recorded a warm-up while signed out, sign in to keep it. The saved
+scores come from analysis
 of the submitted audio. Live text and pace are estimates to use while speaking.
 
 ## How it works
@@ -68,53 +67,69 @@ of the submitted audio. Live text and pace are estimates to use while speaking.
 
 Step by step detail: [docs/full-pipeline-walkthrough.md](docs/full-pipeline-walkthrough.md).
 
+## How we score
+
+Each score runs from 0 to 4. The level names (Deficient to Advanced) come from
+the Public Speaking Competence Rubric (Schreiber et al. 2012). The cutoffs are in
+[`speaking-2026-10-31.csv`](src/scoring/rubrics/speaking-2026-10-31.csv), and
+the full reasoning is in [RUBRIC_README.md](docs/research/RUBRIC_README.md).
+
+| Metric | How it's measured | Score of 4 | Why these numbers |
+| --- | --- | --- | --- |
+| Speaking rate | Words per minute, first word to last. Pauses count as time, fillers don't count as words | 135 to 155 WPM. Too slow and too fast lose points the same way | Median of 2,273 TED talks is 152 WPM and of 100 conference talks is 140 WPM. The 4 band sits where they overlap. [More](docs/research/RUBRIC_README.md#1-speaking-speed-wpm) |
+| Filler words | um, uh, er, erm, ah and "you know" per 100 spoken words | Under 2 | Listeners were fine with 5 fillers a minute and put off by 12 (Laske & DiGennaro Reed 2024). At 145 WPM that is 3.5 and 8 per 100 words, our 3 and 0 cutoffs. [More](docs/research/FILLER_RUBRIC.md) |
+| Pauses inside sentences | Silences of 0.3 s or more mid-sentence, per minute of speaking time | Under 9 | 0.3 s is the top of the best cutoff range in De Jong & Bosker 2013. The bands come from 18 TED talks (median 9 a minute) and hesitant clips (about 15). [More](docs/research/PAUSE_RESEARCH.md) |
+
+**Why per 100 words for fillers but per minute for pauses.** We picked the unit
+that does not move with speaking speed, so fast talkers are not marked twice.
+In 100 conference talks, fillers per minute tracked speed (r = 0.26) but fillers
+per 100 words barely did (r = 0.09). Pauses were the other way around: per 100
+words they tracked speed strongly (r = -0.52), per speaking minute they didn't
+(r = -0.09).
+
 ## Models and why we picked them
 
 | Step | Model | Why |
 | --- | --- | --- |
-| Noise cleanup | DeepFilterNet3 | Removes background noise while keeping speech intact, and runs on CPU inside Lambda |
-| Speech to text | Amazon Transcribe (en-US) | Keeps um and uh in the transcript and gives word timestamps and punctuation. Caught 87.6% of hand-labeled um/uh in our test, vs about 10% for plain Whisper. See [below](#speech-to-text-transcribe-vs-crisperwhisper) for why we did not switch to CrisperWhisper |
-| Pause detection | A quiet stretch of 0.3 s or more (energy), or Silero VAD hearing no speech at a Transcribe word gap | Silero also catches pauses filled with laughter, clapping or breathing, which are not quiet. A pause counts against the score unless it comes after a period, question mark, exclamation mark or comma. A pause right after um/uh, or a comma pause before repeated words ("by saving, saving money"), still counts. Falls back to Transcribe word gaps when the audio-prep step has no pause data |
-| Feedback | Amazon Bedrock: Nova Lite (`converse` mode) or `openai.gpt-oss-20b` through the Mantle endpoint (`mantle-chat` mode) | Runs in our Region (`us-east-2`). Mantle was added because the dev account hit Bedrock Runtime's daily token limit. The scores come from code, so the model only writes the wording |
+| Noise cleanup | DeepFilterNet3 | Removes background noise while keeping speech, and runs on CPU inside Lambda. It barely changed pause results in our tests, so it is there for transcript quality |
+| Speech to text | Amazon Transcribe (en-US) | Keeps um and uh, and gives word timestamps and punctuation. Caught 87.6% of 830 hand-labeled um/uh, vs about 10% for plain Whisper |
+| Pause detection | Volume (energy) detector, with Silero VAD and Transcribe word gaps filling in | See below |
+| Feedback | Amazon Bedrock (`openai.gpt-oss-20b` through Mantle, or Nova Lite) | Runs in `us-east-2`. The scores come from code, so the model only writes the wording |
 
-### Speech to text: Transcribe vs CrisperWhisper
+### Pause detection: what we tried
 
-CrisperWhisper is a Whisper model tuned to write filler words, so we tested
-whether it would score speech better than Transcribe. We are keeping Transcribe.
+We marked 104 pauses by hand, with start and end times, in 11 clips (TED talks,
+conference talks, street interviews and a noisy store). Then we ran each
+detector against those labels.
 
-**Fillers.** We used the 8 test episodes of the public PodcastFillers dataset
-(first 20 minutes each), where 830 um/uh were labeled by hand. A label counts as
-caught when the model writes um/uh within 0.35 s of it.
-
-| Model | Labeled um/uh caught | um/uh written | Written with no label nearby |
+| Detector | What it is | Result on our hand labels | Decision |
 | --- | --- | --- | --- |
-| Amazon Transcribe | 87.6% | 820 | 11% |
-| CrisperWhisper 2.0 turbo | 92.2% | 908 | 15% |
-| CrisperWhisper 2.0 small / medium / large | 92.3 to 93.1% | 933 to 971 | 16 to 19% |
-| Whisper with a verbatim prompt (4 episodes) | 82.8% | 406 (436 labeled) | 11% |
+| WebRTC VAD | Speech detector built for phone calls | Found 71% at its most sensitive setting, and 1 of 6 in the noisy store | Dropped |
+| Volume (energy) | Measures the room's background level and flags stretches that stay near it for 0.3 s | Found 94% of the 104 pauses (62% with a 0.4 s cutoff) | Main detector |
+| Silero VAD | Small neural network that decides if someone is talking | 89% of the pauses it reported were real. Treats laughter, clapping and breathing as not speech | Fills in pauses that aren't quiet |
+| PANNs | General sound classifier | Only 38% of its pauses were real | Used only to see what fills a pause |
+| Word gaps | Time between words in the transcript | Transcribe was within 0.03 to 0.08 s of our timings, Whisper off by about 0.2 s | Final check, and the fallback |
 
-CrisperWhisper catches about 5 points more of the labeled fillers, but it also
-writes more um/uh with no label nearby, so its total runs high (908 or more vs
-830). Transcribe's total is closer, and the filler score is based on the total.
-Some unlabeled um/uh may be real fillers the labelers skipped, so the last
-column is an upper bound on false alarms.
+On two clips we marked blind, before seeing any output (a TED talk with 21
+pauses and a class speech with 20), volume alone found 18 of 21 and 19 of 20.
+Letting Silero and a word gap add pauses brought the TED talk to 20 of 21.
+Each pause is then sorted as inside or between sentences from Transcribe's
+punctuation plus a comma rule, which matched our labels about 86% of the time
+on 185 pauses. Details: [RUBRIC_README.md](docs/research/RUBRIC_README.md#4-models-and-pause-implementation-tested-1109).
 
-**Pauses and WPM.** On 220 hand-labeled pauses, CrisperWhisper's punctuation
-agreed with our labels 85 to 86% of the time, the same as Transcribe (86%).
-Seven open punctuation models gave 81 to 87%, which is within noise. Word counts
-were within about 1.5% of Transcribe's, so WPM would barely change.
+### Why not CrisperWhisper
 
-**Why we did not switch.** The filler gain is small and comes with more extra
-fillers. CrisperWhisper 2.0 is licensed for non-commercial research only and
-would need its own GPU hosting, while Transcribe already runs in the pipeline.
-
-The research behind every rubric cutoff, the filler word list, the pause rules
-and the Bedrock prompt is in [docs/research/](docs/research/README.md). Start
-with [RUBRIC_README.md](docs/research/RUBRIC_README.md).
+CrisperWhisper, a Whisper model tuned to write fillers, caught 92.2% of the 830
+labeled um/uh vs 87.6% for Transcribe. It also wrote more um/uh with no label
+nearby (908 total vs 820), and the filler score is based on the total. Its
+punctuation and word counts matched Transcribe's, it is licensed for
+non-commercial research only, and it would need its own GPU hosting. Full
+comparison: [TRANSCRIPTION_MODEL_CHOICE.md](docs/research/TRANSCRIPTION_MODEL_CHOICE.md).
 
 ## Setup
 
-You only need the steps for the part you are working on.
+Install steps, running the web app locally, AWS access and running a recording
+through the real pipeline are in [docs/SETUP.md](docs/SETUP.md).
 
 | I want to... | Steps |
 | --- | --- |
@@ -123,182 +138,7 @@ You only need the steps for the part you are working on.
 | Run noise cleanup on my own audio | 1, 5 |
 | Run a recording through the real AWS pipeline | 1, 2, 6, 7 |
 | Deploy or change AWS resources | 1, 2, 6, then [infra/README.md](infra/README.md) |
-
-### 1. Install the tools and clone the repo
-
-You need Git, plus:
-
-- **Python 3.13** for the main code and tests
-- **Python 3.11** only for noise cleanup (DeepFilterNet needs it)
-- **Node.js 20.9 or newer** only for the web app
-- **AWS CLI 2.32 or newer** only for AWS work
-
-On macOS with Homebrew:
-
-```bash
-brew install git python@3.13 python@3.11 node awscli
-```
-
-On Windows, install the same tools from their websites. Then:
-
-```bash
-git clone https://github.com/sux005/DS3_SpeakUp.git
-cd DS3_SpeakUp
-```
-
-### 2. Set up Python and run the tests
-
-macOS and Linux:
-
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-cp .env.development.example .env.development
-```
-
-Windows PowerShell:
-
-```powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements-dev.txt
-Copy-Item .env.development.example .env.development
-```
-
-Run the tests:
-
-```bash
-python -m pytest -q --basetemp .test-tmp -p no:cacheprovider
-```
-
-Everything should pass. The tests do not need AWS, audio files or model downloads.
-
-`.env.development` holds resource names, not passwords. Never put AWS keys in it.
-
-### 3. Score a transcript on your computer
-
-The same scoring code the AWS pipeline uses can run on any transcript with word
-timestamps (raw Amazon Transcribe JSON, a SpeakUp transcript, or local Whisper
-output):
-
-```bash
-python scripts/calculate_wpm.py frontend/sample-payloads/transcript.json
-python scripts/count_fillers.py frontend/sample-payloads/transcript.json
-```
-
-The sample transcript is only five words long, so it prints
-`"rubric_status": "insufficient_speech"` and no score. Use a real transcript to
-get scores.
-
-To make a transcript from your own audio without AWS, install the optional
-Whisper model and see [Local transcription](#local-transcription-and-accuracy-review):
-
-```bash
-pip install -r requirements-transcription.txt
-```
-
-### 4. Run the web app
-
-```bash
-cd frontend/web
-npm install
-npm run dev
-```
-
-Open http://localhost:3000. Pick how it runs:
-
-| Mode | What you need | What happens |
-| --- | --- | --- |
-| Sample data (default) | Nothing | Uses `frontend/web/data/`. Recordings stay in your browser and get no real scores |
-| Live, guest session | AWS access ([step 6](#6-get-aws-access)) | Your local server talks to the dev stack for you. No sign-in |
-| Live, with accounts | The stack's Cognito IDs | People sign in, and each person's recordings are stored under their account |
-
-For the guest session, run this instead of `npm run dev` (it only works on your
-own computer, never in production):
-
-```bash
-AWS_PROFILE=speakup-dev SPEAKUP_DEV_GUEST_MODE=1 NEXT_PUBLIC_SPEAKUP_API_URL=/api/speakup npm run dev
-```
-
-For accounts, put these in `frontend/web/.env.local`. The values come from the
-stack outputs (`UserPoolId`, `UserPoolClientId`, the API URL and, for Google,
-`CognitoDomain`). None of them are secrets:
-
-```bash
-NEXT_PUBLIC_SPEAKUP_API_URL=https://<api-id>.execute-api.us-east-2.amazonaws.com
-NEXT_PUBLIC_COGNITO_USER_POOL_ID=us-east-2_xxxxxxxxx
-NEXT_PUBLIC_COGNITO_USER_POOL_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxxxx
-# Only when Google sign-in is turned on in the stack:
-NEXT_PUBLIC_COGNITO_DOMAIN=<stack>-<id>.auth.us-east-2.amazoncognito.com
-```
-
-The API only accepts requests from the stack's `CorsAllowedOrigin`
-(`http://localhost:3000` by default) and, when set, one `AdditionalCorsAllowedOrigin`.
-A hosted copy of the site needs its exact URL in one of them. Turning on Google sign-in is covered in
-[infra/README.md](infra/README.md#google-sign-in-optional-off-by-default).
-
-The results page plays a demo talk that is not in the repo, because we don't
-commit audio. Without it the page still works and shows a "No audio file found"
-note. To add it, see "Demo audio" in [frontend/web/README.md](frontend/web/README.md). Screens, file layout and
-tests are in [frontend/web/README.md](frontend/web/README.md), and the API it
-calls is in [docs/aws-payload-api.md](docs/aws-payload-api.md).
-
-### 5. Run noise cleanup on your own audio
-
-DeepFilterNet needs its own Python 3.11 environment. Keep it separate from `.venv`.
-
-macOS and Linux:
-
-```bash
-python3.11 -m venv .venv-audio-v2
-source .venv-audio-v2/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements-audio-model.txt
-python -m src.audio.preprocess path/to/recording.wav results/prepared
-```
-
-Windows PowerShell:
-
-```powershell
-py -3.11 -m venv .venv-audio-v2
-.\.venv-audio-v2\Scripts\python -m pip install -r requirements-audio-model.txt
-.\.venv-audio-v2\Scripts\python -m src.audio.preprocess path\to\recording.wav results\prepared
-```
-
-The output files are explained in [Audio preparation](#audio-preparation).
-`results/` is ignored by Git, so your audio stays on your computer.
-
-### 6. Get AWS access
-
-Ask the project lead for your own AWS sign-in. Never share logins or create
-access keys. Then:
-
-```bash
-aws login --profile speakup-dev
-aws sts get-caller-identity --profile speakup-dev
-```
-
-Use Region `us-east-2` for every command. Details and troubleshooting:
-[docs/team-aws-access.md](docs/team-aws-access.md).
-
-### 7. Run a recording through the real pipeline
-
-With `.venv` active and AWS access working:
-
-```bash
-python scripts/run_live_pipeline.py path/to/recording.wav
-```
-
-The script makes a test user, uploads the file the same way the web app will,
-waits for the workflow to finish and saves a log of every step. Add
-`--log path/to/log.jsonl` to choose where the log goes.
-
-### Setup problems
-
-Most install problems on Mac (PyTorch, DeepFilterNet, missing Python versions,
-Docker on Apple Silicon) are covered in [docs/macos-setup.md](docs/macos-setup.md).
+| Redeploy the website | [Hosting on Vercel](frontend/web/README.md#hosting-on-vercel) |
 
 ## Repository structure
 
@@ -328,92 +168,49 @@ Docker on Apple Silicon) are covered in [docs/macos-setup.md](docs/macos-setup.m
 
 | Doc | What it covers |
 | --- | --- |
+| [docs/SETUP.md](docs/SETUP.md) | Install, run locally, AWS access, audio prep and local transcription |
+| [docs/DesignDoc.md](docs/DesignDoc.md) | Architecture, data flow and design tradeoffs |
 | [docs/full-pipeline-walkthrough.md](docs/full-pipeline-walkthrough.md) | Every step from upload to results, and which file does it |
 | [docs/aws-payload-api.md](docs/aws-payload-api.md) | API routes and response shapes for the frontend |
-| [frontend/sample-payloads/](frontend/sample-payloads/README.md) | Example response for every API route |
-| [docs/aws-payload-package-reference.md](docs/aws-payload-package-reference.md) | Every function in `src/aws_payload` |
-| [docs/rubric-csv-format.md](docs/rubric-csv-format.md) | How to edit the rubric CSV |
 | [docs/research/](docs/research/README.md) | Rubric, filler, pause and prompt research |
-| [infra/README.md](infra/README.md) | Deploying, Lambda packages, the audio image, costs and cleanup |
-| [docs/team-aws-access.md](docs/team-aws-access.md) | Getting AWS access |
-| [docs/sign-in-process.md](docs/sign-in-process.md) | How sign-in works |
-| [docs/bedrock-upload-pipeline.md](docs/bedrock-upload-pipeline.md) | The Bedrock feedback step, its modes and how to turn it on |
-| [docs/research/noise_cancellation_ab.md](docs/research/noise_cancellation_ab.md) | How to compare raw and cleaned audio |
-| [docs/macos-setup.md](docs/macos-setup.md) | Mac setup and fixes |
-| [docs/AGENTS.md](docs/AGENTS.md) | Repo guide for AI coding tools |
+| [infra/README.md](infra/README.md) | Deploying, Lambda packages, costs and cleanup |
+| [frontend/web/README.md](frontend/web/README.md) | Web app screens, file layout and tests |
 
+## Testing
 
-## Audio preparation
+Unit tests cover scoring, the rubric CSV, the API handlers and the storage code.
+Run them with `python -m pytest -q` (see [setup step 2](docs/SETUP.md#2-set-up-python-and-run-the-tests)).
+The web app has its own tests, listed in [frontend/web/README.md](frontend/web/README.md).
 
-The audio-prep step sends 48 kHz mono audio to DeepFilterNet3. It uses the
-cleaned audio when it passes a speech-preservation check, and otherwise falls
-back to a dry/cleaned blend or the plain normalized audio. The original
-recording is never overwritten.
+## Reproducing our results
 
-Set up `.venv-audio-v2` as in [setup step 5](#5-run-noise-cleanup-on-your-own-audio), then:
+- **Scores:** [setup step 3](docs/SETUP.md#3-score-a-transcript-on-your-computer)
+  runs the same scoring code as the AWS pipeline on any transcript with word
+  timestamps. The rubric checks in
+  [docs/research/results/](docs/research/README.md#test-results) (TED talks,
+  conference talks, thesis defenses, student speeches) were scored this way.
+- **The full pipeline:** [setup step 7](docs/SETUP.md#7-run-a-recording-through-the-real-pipeline)
+  sends a recording through the deployed AWS stack and logs every step.
+- **What is not in the repo:** the research audio and our hand-labeled pauses
+  and fillers. We don't commit audio, so the research scripts that need them
+  are kept outside this repo. Each results file says which clips and settings
+  it used.
 
-```bash
-python scripts/generate_audio_prep_example.py   # synthetic before/after example
-python scripts/run_real_audio_qa.py             # private data/raw/SPEAKUP 1-6.mp4 clips
-```
+## Limitations
 
-The example writes `reference.wav`, `enhanced_model.wav`, `enhanced_blended.wav`,
-`diagnostic.wav` and a `report.json` that records the model settings, the
-speech-preservation checks and which signal was picked. Real-clip QA goes to
-`results/real_audio_qa/<clip>/` (ignored by Git) and are only rerun when the
-input or settings change.
-
-To make a level-matched A/B listening file:
-
-```bash
-python scripts/create_audio_ab_example.py \
-  results/prepared/reference.wav results/prepared/diagnostic.wav \
-  results/prepared/ab_example.wav
-```
-
-The old RNNoise backend is optional (`requirements-rnnoise.txt`, macOS 15 or newer).
-
-## Local transcription and accuracy review
-
-This uses local Whisper (`small.en`), not Transcribe, so you can test without AWS.
-
-```bash
-pip install -r requirements-transcription.txt
-python scripts/transcribe_local.py          # writes results/local_transcripts/<clip>/transcript.json
-python scripts/create_review_templates.py   # prefills data/references/SPEAKUP x.json
-```
-
-A model transcript is a guess, not ground truth. To check accuracy, listen to
-the recording, fix the `text` in the reference file and set
-`"review_status": "reviewed"`, then compare:
-
-```bash
-python scripts/check_transcript_accuracy.py \
-  "results/local_transcripts/SPEAKUP 1/transcript.json" \
-  "data/references/SPEAKUP 1.json"
-```
-
-The checker rejects a reference whose source hash does not match. To check word
-timestamps, play that stretch of audio, for example
-`ffplay -ss 10 -t 5 -autoexit "data/raw/SPEAKUP 1.mp4"`.
-
-`calculate_wpm.py` and `count_fillers.py` (setup step 3) work on these
-transcripts too. Filler words are left out of the WPM word count, and the score
-bands come from the rubric CSV ([format](docs/rubric-csv-format.md)).
-
-The full local test is opt-in because it runs all six private clips and
-downloads `small.en` the first time:
-
-```bash
-SPEAKUP_RUN_LOCAL_E2E=1 python -m pytest -q tests/test_local_audio_e2e.py
-```
+- The pause bands come from 18 TED talks and a few hesitant clips. We still
+  need more hesitant student speeches to check them.
+- Transcribe puts periods where people pause, so a speaker who pauses for effect
+  mid-sentence can have pauses sorted wrong (71% right on one TED talk vs 95% on
+  a class speech).
+- English only, since Transcribe runs with `en-US`.
+- The live transcript and pace while recording are browser estimates. Only the
+  scores from the uploaded audio are saved.
+- Coaching text comes from a language model. The scores come from code, but the
+  wording can be wrong, for example suggesting a pace outside the 135 to 155
+  WPM target.
 
 ## Contributing
 
-- Make an Issue for each task or bug, and work on your own branch
-  (`git checkout -b feature/my-task`).
-- Pull `main` before you start, keep commits small, and open a pull request
-  into `main` early so people can comment.
-- Only the project managers or mentors approve and merge pull requests.
-- Put reusable code in `src/` and add tests for it. Keep notebooks for exploring.
-- Never commit secrets, API keys, audio or large data files.
+Work on your own branch and open a pull request into `main`. Only the project
+managers or mentors merge. Never commit secrets, audio or large data files.

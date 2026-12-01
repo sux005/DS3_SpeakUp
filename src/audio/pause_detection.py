@@ -39,6 +39,14 @@ def _mono(path: str | Path) -> tuple[np.ndarray, int]:
 
 
 def energy_silences(audio: np.ndarray, rate: int, fraction: float = THRESHOLD_FRACTION) -> list[tuple[float, float]]:
+    """Return (start, end) seconds of stretches that stay near the background level.
+
+    The audio is split into 30 ms frames. A frame counts as quiet when its
+    loudness is below ``fraction`` of the way from the room's background level
+    (10th percentile) to its speech level (90th percentile). Quiet runs
+    shorter than 0.25 s are dropped; the scorer applies the 0.3 s floor later.
+    """
+
     size = int(FRAME_SECONDS * rate)
     if size <= 0 or len(audio) < size:
         return []

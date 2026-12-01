@@ -17,16 +17,19 @@ from src.aws_payload.errors import PayloadNotFoundError
 
 @lru_cache(maxsize=1)
 def payloads() -> SpeakUpPayloadStore:
+    """Return the shared payload store built from the Lambda environment."""
     return SpeakUpPayloadStore.from_environment()
 
 
 @lru_cache(maxsize=1)
 def recordings_table() -> Any:
+    """Return the recordings DynamoDB table."""
     return boto3.resource("dynamodb").Table(os.environ["RECORDINGS_TABLE"])
 
 
 @lru_cache(maxsize=1)
 def cleanup_cursor_table() -> Any | None:
+    """Return the table that stores the cleanup scan position, or None if it is not set."""
     name = os.environ.get("RECONCILE_CURSOR_TABLE", "").strip()
     return boto3.resource("dynamodb").Table(name) if name else None
 
@@ -148,7 +151,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, int]:
             failures += 1
             try:
                 _reschedule_cleanup(item, int(os.environ.get("CLEANUP_RETRY_SECONDS", "600")))
-            except Exception as reschedule_error:
+            except Exception:
                 failures += 1
             print(json.dumps({
                 "event": "recording_cleanup_failed",

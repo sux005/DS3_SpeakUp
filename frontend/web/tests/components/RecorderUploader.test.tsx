@@ -200,4 +200,13 @@ describe("RecorderUploader", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("This browser could not start audio recording. Try another browser."));
   });
+
+  it("puts focus back on submit after a failed submission", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("Uploading the file to S3 failed"));
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={onSubmit} />);
+    choose(new File(["audio"], "talk.wav", { type: "audio/wav" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Analyze demo recording" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Uploading the file to S3 failed");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" })));
+  });
 });

@@ -101,6 +101,7 @@ def run_batch(
 
 
 def main() -> int:
+    """Run the script from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--input-dir", type=Path, default=PROJECT_ROOT / "data" / "raw"

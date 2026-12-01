@@ -147,7 +147,7 @@ deployed now: the Vercel frontend and the `speakup-dev` stack.
 | Attempt comparison within a presentation, warm-up speech | Implemented; enabled in the hosted demo |
 | Written coaching from a language model (Bedrock) | Implemented; enabled in the hosted demo. The results page hides coaching that its checks find contradicting the measurements |
 | Processor update (analysis 5.0.0): revised pause detection, revised comma-pause rule, and a coaching prompt that gives the model each measurement's band | Deployed to the hosted demo on November 29, 2026. It applies to recordings analysed from then on; earlier results keep their analysis 4.0.0 scores and coaching, so they are not directly comparable. Not yet checked on a new hosted recording |
-| Live transcript and pace while recording | Enabled through the browser's speech recognition where available; the AWS Transcribe streaming option is built but off in the hosted demo |
+| Live transcript and pace while recording | Enabled through the browser's speech recognition where available; the AWS Transcribe streaming option is built but not deployed or verified ([rollout plan](live-transcription-rollout.md)) |
 | Google sign-in | Built; off in the hosted demo |
 | Production stack with required MFA | Defined in the templates; not deployed |
 
@@ -187,6 +187,43 @@ deployed now: the Vercel frontend and the `speakup-dev` stack.
 - **Production readiness.** The hosted demo uses the development stack;
   production security checks remain open (see
   [Security and risks](#security-and-risks)).
+
+## Future and stretch scope
+
+Work beyond the current demo. Nothing here is part of the MVP, and listing it
+does not commit the project to building it.
+
+**From the project brief.** The brief's "MVP vs. Stretch" section proposes
+these as stretch and future work. They are proposals, not capabilities; the
+status column notes any related work that already exists.
+
+| Brief item | Kind | Status |
+| --- | --- | --- |
+| Video upload with audio extraction | Stretch | Not implemented. Uploads accept audio only (WAV, MP3, M4A, OGG, WebM). Audio preparation already uses FFmpeg, which a video path could reuse |
+| Vocal intensity analysis | Stretch | Proposed in the [voice analysis contract](voice-model-contract-proposal.md); not implemented |
+| Speech clarity indicators | Stretch | Not implemented. The brief keeps clarity a stretch item unless it can be validated, and not an objective pronunciation score |
+| Advanced pause analysis | Stretch | Partly started: analysis 5.0.0 detects pauses acoustically, separates pauses inside sentences from those between them, and treats comma pauses as intentional. Further analysis, such as judging pause purpose, is not planned |
+| Personalized improvement plans | Stretch | Not implemented. Each recording gets its own coaching; there is no plan across attempts |
+| Richer progress insights | Stretch | Partly started: attempts of one presentation are compared in charts. Insights across presentations are not implemented |
+| Additional model comparisons | Stretch | Partly done: speech-to-text compared Transcribe with Whisper setups, and coaching moved from Nova to GPT OSS 20B for availability. No further comparisons are planned yet |
+| Conversational AI coach | Future | Not started |
+| Real-time coaching | Future | Not started. The live transcript and pace estimate shown while recording are not coaching |
+| Advanced personalization | Future | Not started |
+| Multimodal analysis: body language, eye contact, facial expressions, slides | Future | Not started; SpeakUp analyses audio only |
+
+**Other follow-ups from this build.**
+
+| Item | Status |
+| --- | --- |
+| AWS live transcription while recording | Built; not deployed or verified ([rollout plan](live-transcription-rollout.md)) |
+| Visual redesign with a guided first-visit walkthrough | In progress on a separate branch; not deployed |
+| Deleting and restoring a recording | API routes deployed (30-day recovery, then purge); no interface yet, and not tested against the live API |
+| Deleting a presentation or an account (with its data) | Planned; needs new backend routes and permissions |
+| Marking attempts scored by different analysis versions | Deferred; the API does not yet report the analysis version to the browser |
+| Production stack with required MFA | Defined in the templates; not deployed |
+| Opting out of AWS using Transcribe content | Proposed (see [Security and risks](#security-and-risks)); not checked |
+| Evaluation with real students | Not started; the benefits above are intentions, not findings |
+| Guide sound and more mascot expressions | Deferred |
 
 ## System architecture
 
@@ -386,11 +423,62 @@ intent, not the deployed behaviour.
   on `9e5689f`. CloudFormation Guard policy checks remain pending. The repository
   has no Guard rules file.
 
-## Validation and rollout
+## Deployment status and validation
+
+### Deployed and enabled
+
+As of November 30, 2026, the hosted demo runs:
+- the Vercel frontend at <https://ds3speakup.vercel.app>;
+- the `speakup-dev` CloudFormation stack in `us-east-2`.
+
+This hosting is already set up; nothing below needs to be redone to use the
+demo. Enabled there:
+- email sign-in;
+- owner-scoped storage;
+- recording and upload with batch processing through the deployed workflow;
+- analysis 5.0.0, deployed November 29;
+- Bedrock coaching (Mantle, `openai.gpt-oss-20b`);
+- CORS for `http://localhost:3000` and the hosted origin;
+- live words while recording, from the browser's own speech recognition.
+
+### Built but not enabled
+
+- **AWS live transcription.** The session route and its permission are not
+  deployed, and the frontend flag is off. The
+  [rollout plan](live-transcription-rollout.md) covers a narrow change set,
+  verification, and rollback. With the flag on:
+  - signed-in users get live words from Amazon Transcribe;
+  - signed-out users are asked to sign in for live words;
+  - recording and submission work either way.
+- **Google sign-in.** Built and off; it stays off until the team decides how
+  required MFA applies to Google accounts.
+- **Production stack.** Defined in the templates, with required MFA and
+  deletion protection; not deployed.
+
+### Verification still pending
+
+- One new non-private recording processed by the analysis 5.0.0 processor on
+  the hosted demo. The deployment succeeded, but processing on it is unchecked.
+- AWS live transcription end to end: authenticated stream, pause and resume,
+  failure fallback (see the rehearsal checklist in the rollout plan).
+- The authenticated two-user checks, the Organizations IAM deny, the Content
+  Security Policy, and template linting listed under
+  [Security and risks](#security-and-risks).
+- Evaluation with real students (not started).
+
+### Tests
 
 Run backend tests with
 `python -m pytest -q --basetemp .test-tmp -p no:cacheprovider`. Run frontend
-checks from `frontend/web/` with `npm run lint` and `npm run test:all`.
+checks from `frontend/web/` with `npm run lint` and `npm run test:all`. These
+tests use mocks for AWS, so they show the code's intent, not deployed
+behaviour.
+
+### Reproducing the deployment (reference)
+
+These steps describe how the hosted demo was set up and how to repeat it in
+another environment or after a change. They are reference instructions, not
+outstanding work. Optional integrations are marked.
 
 1. Confirm the frontend's canonical HTTPS origin. Publish the updated API ZIP
    as a versioned deployment object, then review the `speakup-dev`
@@ -398,13 +486,14 @@ checks from `frontend/web/` with `npm run lint` and `npm run test:all`.
    `AdditionalCorsAllowedOrigin` to keep `localhost` working, or set it as
    `CorsAllowedOrigin` when Google callbacks must use the hosted site.
    Preserve the deployed Bedrock mode, audio image digest, and
-   other unchanged parameters. Include the Google client ID and Secrets
-   Manager reference if enabling Google sign-in.
-2. Build the frontend with the API endpoint and Cognito outputs. For Google,
-   register Cognito's `/oauth2/idpresponse` with Google and verify that
-   CloudFormation sets the site's `/auth/callback` on the Cognito client.
-   Enable AWS live transcription in the frontend build after the session
-   route is deployed.
+   other unchanged parameters. *(Optional, currently off)* Include the Google
+   client ID and Secrets Manager reference if enabling Google sign-in.
+2. Build the frontend with the API endpoint and Cognito outputs.
+   *(Optional, currently off)* For Google, register Cognito's
+   `/oauth2/idpresponse` with Google and verify that CloudFormation sets the
+   site's `/auth/callback` on the Cognito client. *(Optional, currently off)*
+   Enable AWS live transcription only after the
+   [rollout plan](live-transcription-rollout.md)'s backend steps pass.
 3. On the hosted URL, test email sign-in, microphone permission, provisional
    live text and pace where supported, and pause/resume. Submit a new non-private
    clip with at least 60 seconds of speaking time and check the timed transcript,
@@ -412,8 +501,8 @@ checks from `frontend/web/` with `npm run lint` and `npm run test:all`.
    verify that the first account's recording cannot be opened. If a rollout
    enables Google sign-in or AWS streaming, test those features as well and
    confirm that recording and submission still work when streaming fails.
-4. If the stream cannot pass rehearsal, rebuild with AWS live transcription
-   disabled. If the backend update must be reverted, restore the previous
+4. If AWS live transcription cannot pass rehearsal, rebuild with it
+   disabled. If a backend update must be reverted, restore the previous
    template and versioned artifacts after reviewing the rollback change set.
 
 The [infrastructure README](../infra/README.md#remaining-security-checks)

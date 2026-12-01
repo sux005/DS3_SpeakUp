@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 def create_template(transcript_path: Path, reference_path: Path) -> None:
+    """Write a new pending reference file prefilled from the transcript. Fails if the file exists."""
     transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
     reference_path.parent.mkdir(parents=True, exist_ok=True)
     reference = {
@@ -45,6 +46,7 @@ def fill_empty_template(transcript_path: Path, reference_path: Path) -> bool:
 
 
 def main() -> int:
+    """Create review templates for every local transcript and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--transcripts-dir",

@@ -197,15 +197,23 @@ local verification only.
 
 ## Live transcription rollout
 
-The stack exposes the session route only when `Environment=dev`. Deploy the
-API ZIP and template together so the JWT-protected session route and
-Transcribe permission reach AWS with the handler. The web build can then enable
-`NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1` along with the API and Cognito settings.
-The session URL expires after 60 seconds and must never be logged or persisted.
-Verify one authenticated stream and pause/resume on the hosted HTTPS origin
-before the rehearsal. When streaming is unavailable, users can still record
-and submit for batch analysis. Rebuild with the setting unset to disable AWS
-streaming in the recorder.
+AWS live transcription is built but **not deployed**: the November 29 security
+review found no `POST /transcription-streams` route on `speakup-dev`, and the
+hosted frontend leaves `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING` unset. The stack
+exposes the session route only when `Environment=dev`.
+
+[`docs/live-transcription-rollout.md`](../docs/live-transcription-rollout.md)
+covers the rollout:
+- read-only inspection of the deployed stack;
+- a change set built from the *deployed* template that adds only the route and
+  the Transcribe permission, with every other parameter kept;
+- verification from a local build;
+- a rehearsal checklist;
+- rollback.
+
+The session URL expires after 60 seconds and must never be logged or
+persisted. When streaming is unavailable, users can still record and submit for
+batch analysis.
 
 ## Current upload and processing workflow
 
@@ -372,10 +380,20 @@ multipart uploads are removed after 7 days.
 
 ## Transcribe deployment status
 
-The hosted demo uses Amazon Transcribe batch for submitted recordings. The
-[design doc](../docs/DesignDoc.md#goals) records the November 29, 2026 deployment
-of processor analysis 5.0.0. A fresh signed-in recording through the hosted
-workflow is still pending verification for that version.
+Batch transcription, processor deployments and live streaming are tracked
+separately; success in one does not imply the others.
+
+| Item | Latest evidence | Status |
+| --- | --- | --- |
+| Account access (historical) | An earlier development-account check found that the AWS project plan prevented Amazon Transcribe calls. | Superseded for batch jobs by the runs below; kept as history |
+| Batch transcription | November 9: 12 Transcribe batch jobs completed for the ASR noise comparison ([report](../docs/asr-noise-comparison-2026-11-09.md)). November 12 and 15: real uploads ran through the deployed workflow, and Step Functions reported `SUCCEEDED`, with Transcribe start and wait stages ([records](../docs/bedrock-upload-pipeline.md)). | Working on those recordings |
+| Processor analysis 5.0.0 | Deployed to `speakup-dev` on November 29, 2026 ([design doc](../docs/DesignDoc.md)). | Deployed; **a new recording processed by this version has not been checked yet** |
+| AWS streaming (live words) | November 29 review: session route not deployed. | Not deployed, not verified ([rollout plan](../docs/live-transcription-rollout.md)) |
+
+A deployment succeeding does not mean processing works: confirm the 5.0.0
+processor with one new non-private recording through the normal upload path.
+Successful batch jobs say nothing about streaming, which uses a different API
+and permission.
 
 The hosted demo uses browser speech recognition for live text where available.
 AWS Transcribe streaming is disabled on the hosted demo.
@@ -463,6 +481,7 @@ for later read-only observations and the checks still pending.
 - Run the hosted workflow smoke test with a new, non-private speech recording.
   Verify that it reaches a completed review with timed transcript, scores, and
   playable audio.
+  Check the processor reports analysis 5.0.0. Verify streaming separately through the rollout plan.
 - Add production-specific evidence after a `speakup-prod` deployment exists;
   current findings are development-account evidence only.
 
