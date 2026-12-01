@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { ButtonLink } from "@/components/Button";
 import { AnalyzingSkeleton } from "@/components/LoadingSkeleton";
-import { Mascot } from "@/components/Mascot";
+import { PixelGuide } from "@/components/PixelGuide";
 import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
@@ -120,8 +120,16 @@ function AnalyzingContent() {
               </li>
             ))}
           </ol>
-          <div className="frame-portrait w-28 shrink-0 self-center p-1.5 max-md:hidden md:w-40 md:p-2" aria-hidden="true">
-            <Mascot state={finished === 4 && hasAnalysis ? "results" : "neutral"} flip className="w-full" sizes="160px" />
+          {/* The guide speaks from the real status only: no invented progress or praise. */}
+          <div className="order-first flex shrink-0 items-center gap-4 self-stretch md:order-none md:w-48 md:flex-col md:self-center">
+            <p className="speech-bubble min-w-0 flex-1 md:flex-none">
+              {finished === 4
+                ? (live ? "Your review is ready." : "This preview is done.")
+                : "This usually takes a minute or two. You can leave and come back; it keeps going."}
+            </p>
+            <div className="frame-portrait w-24 shrink-0 p-1.5 md:w-40 md:p-2" aria-hidden="true">
+              <PixelGuide flip className="w-full" sizes="(min-width: 768px) 160px, 96px" />
+            </div>
           </div>
         </section>
       )}

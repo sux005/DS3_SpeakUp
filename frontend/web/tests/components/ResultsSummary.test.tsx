@@ -79,9 +79,9 @@ describe("Takeaway", () => {
     expect(screen.queryByText("Work on")).toBeNull();
   });
 
-  it("keeps the approved results mascot as decoration", () => {
+  it("shows the pixel guide as decoration", () => {
     const { container } = render(<Takeaway review={uncoached} metrics={metrics} canSeek onSeek={vi.fn()} />);
-    expect(container.querySelector('[data-mascot="results"] img')!.getAttribute("alt")).toBe("");
+    expect(container.querySelector('img[data-mascot="pixel-neutral"]')!.getAttribute("alt")).toBe("");
   });
 });
 
