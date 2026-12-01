@@ -238,3 +238,31 @@ Unit and botocore Stubber tests require no credentials. Any future live test
 must be explicitly enabled, use isolated resources in `us-east-2`, and clean up
 only those resources after the user chooses whether to keep them. The current
 build does not deploy or run the backfill automatically.
+
+### Trash listing and recording management
+
+The recording-management feature adds authenticated `GET /recordings/trash`.
+It requires deployment of the updated API ZIP and CloudFormation route before
+the hosted frontend can load Trash. This contract is pending deployment.
+
+Query parameters are `limit` (1–100, default 50) and an opaque `cursor`.
+The response contains `items` and `next_cursor`. An empty page can still
+have a next cursor. The query reads one authenticated owner's DynamoDB base
+partition with a bounded evaluation limit, filters for DELETED/PURGE_PENDING,
+and uses strong consistency. There is no table scan or new index.
+Cursors are scoped to the owner. Normal history continues excluding deleted
+items. Public Trash items include identity, status, revision, deleted_at and
+recovery_until when available, with internal object keys omitted.
+
+Send `expected_revision` on each mutation. Soft-delete responses now include
+the confirmed deletion/recovery timestamps. Restore uses the existing recovery
+deadline check. Permanent deletion requires `confirmation` equal to the
+recording ID. A failed purge can leave PURGE_PENDING, which must remain
+visible for retry and cannot be restored. A successful purge response confirms
+completion. Active workflows remain protected by the existing policy.
+
+Regular presentation creation accepts an optional description up to 2,000
+characters. The frontend retains the description and uploaded/recorded take
+on submission failure and reuses the confirmed presentation for retries with
+the same title and description. Warm-up descriptions remain generated from
+the prompt.

@@ -331,6 +331,7 @@ def test_delete_route_uses_jwt_owner_partition_not_request_body(monkeypatch):
     assert calls == [
         ("get", "user-1", "recording-1", True),
         ("delete", "user-1", "recording-1", 0),
+        ("get", "user-1", "recording-1", True),
     ]
 
 
@@ -713,3 +714,25 @@ def test_artifact_route_hides_cross_owner_recordings(monkeypatch):
         None,
     )
     assert response["statusCode"] == 404
+
+
+def test_trash_metadata_is_public_and_owner_scoped(monkeypatch):
+    module = load_handler_module()
+    item = {
+        "user_id": "user-1", "recording_id": "r-1", "project_id": "p-1",
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-02T00:00:00Z",
+        "status": "DELETED", "revision": 4, "recovery_until": "2026-02-01T00:00:00Z",
+        "deleted_at": "2026-01-02T00:00:00Z", "original_s3_key": "private",
+    }
+    def list_deleted(owner, **kwargs):
+        assert owner == "user-1"
+        assert kwargs == {"limit": 2, "cursor": "page"}
+        return SimpleNamespace(items=[item], next_cursor="next")
+    monkeypatch.setattr(module, "payloads", lambda: SimpleNamespace(recordings=SimpleNamespace(list_deleted=list_deleted)))
+    result = module.handler(authenticated_event("GET /recordings/trash", query={"limit": "2", "cursor": "page"}), None)
+    body = json.loads(result["body"])
+    assert result["statusCode"] == 200
+    assert body["items"][0]["recovery_until"] == item["recovery_until"]
+    assert body["items"][0]["revision"] == 4
+    assert "original_s3_key" not in body["items"][0]
+    assert body["next_cursor"] == "next"

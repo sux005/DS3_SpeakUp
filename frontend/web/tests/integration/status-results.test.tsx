@@ -5,20 +5,23 @@ import type { Project, Recording, RecordingReview } from "@/lib/types";
 import { pause, summaryMetrics } from "../fixtures";
 
 const harness = vi.hoisted(() => ({
+  router: { replace: vi.fn() },
   params: { recordingId: "recording-1" },
   store: {
+    manageRecording: vi.fn(async () => {}),
+    limits: { deleted_recovery_days: 30 },
     projects: [] as Project[], recordings: [] as Recording[], reviews: {} as Record<string, RecordingReview>, audioUrls: {} as Record<string, string>,
     ready: true, live: true, error: undefined as string | undefined,
     refreshRecording: vi.fn(() => Promise.resolve()), loadReview: vi.fn(() => Promise.resolve()), loadAudio: vi.fn(() => Promise.resolve()),
   },
 }));
 
-vi.mock("next/navigation", () => ({ useParams: () => harness.params }));
+vi.mock("next/navigation", () => ({ useParams: () => harness.params, useRouter: () => harness.router }));
 vi.mock("next/image", () => ({ default: (props: Record<string, unknown>) => createElement("img", { ...props, alt: String(props.alt ?? "") }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/components/PageHeading", () => ({
   PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
-  PageHeading: ({ title, subtitle }: { title: React.ReactNode; subtitle: string }) => <header><h1>{title}</h1><p>{subtitle}</p></header>,
+  PageHeading: ({ title, subtitle, action }: { title: React.ReactNode; subtitle: string; action?: React.ReactNode }) => <header><h1>{title}</h1>{action}<p>{subtitle}</p></header>,
 }));
 vi.mock("@/components/ProgressCharts", () => ({ ProgressCharts: () => <div /> }));
 vi.mock("@/components/AudioReviewPlayer", () => ({
@@ -39,6 +42,8 @@ const project: Project = { project_id: "project-1", project_title: "Live talk", 
 const recording = (status: Recording["status"]): Recording => ({ project_id: "project-1", recording_id: "recording-1", created_at: "2025-01-02T00:00:00.000Z", status });
 
 beforeEach(() => {
+  harness.router.replace.mockReset();
+  harness.store.manageRecording.mockReset().mockResolvedValue(undefined);
   harness.params.recordingId = "recording-1";
   harness.store.projects = [project]; harness.store.recordings = [recording("PROCESSING")]; harness.store.reviews = {}; harness.store.audioUrls = {};
   harness.store.ready = true; harness.store.live = true; harness.store.error = undefined;
@@ -160,4 +165,22 @@ describe("live recording status and results", () => {
     expect(player.getByRole("button", { name: "Filler “Um”" })).toBeTruthy();
     expect(player.getByRole("button", { name: "Pause inside sentence, 1.0 s" })).toBeTruthy();
   });
+});
+
+
+it("keeps a failed Trash request on the review and redirects only after success", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  harness.store.recordings = [recording("COMPLETE")];
+  harness.store.manageRecording.mockRejectedValueOnce(new Error("Could not move recording"));
+  render(<ResultsPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Take 01" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to Trash" }));
+  expect(await within(dialog).findByRole("alert")).toHaveProperty("textContent", "Could not move recording");
+  expect(harness.router.replace).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "Your results" })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to Trash" }));
+  await waitFor(() => expect(harness.router.replace).toHaveBeenCalledWith("/projects/project-1?notice=recording-trashed"));
 });

@@ -6,6 +6,8 @@ import recordingsJson from "@/data/project-recordings.json";
 import demoTranscriptJson from "@/data/demo/transcript.json";
 import demoAnalysisJson from "@/data/demo/analysis.json";
 import limitsJson from "@/data/account-limits.json";
+import type { RecordingAction } from "@/lib/api";
+import { isRemoved } from "@/lib/recordings";
 import type { AnalysisMetrics, Project, Recording, RecordingReview, RecordingStatus, SummaryMetrics } from "@/lib/types";
 
 type DemoState = {
@@ -15,6 +17,8 @@ type DemoState = {
 };
 
 type DemoContextValue = DemoState & {
+  listTrash: (cursor?: string) => Promise<{ items: Recording[]; next_cursor?: string }>;
+  manageRecording: (recording: Recording, action: RecordingAction, confirmation?: string) => Promise<void>;
   ready: boolean;
   limits: typeof limitsJson;
   audioUrls: Record<string, string>;
@@ -57,7 +61,7 @@ function withSeed(state: DemoState): DemoState {
     recordings: state.recordings.map((recording) =>
       recording.recording_id === seedRecordingId ? { ...recording, summary_metrics: summaryOf(seedAnalysis) } : recording
     ),
-    reviews: { ...state.reviews, [seedRecordingId]: seedReview },
+    reviews: state.recordings.some((r) => r.recording_id === seedRecordingId) ? { ...state.reviews, [seedRecordingId]: seedReview } : state.reviews,
   };
 }
 
@@ -134,6 +138,7 @@ function isDemoState(value: unknown): value is DemoState {
 }
 
 function currentStatus(recording: Recording, now: number): RecordingStatus {
+  if (isRemoved(recording.status)) return recording.status;
   if (recording.demo_started_at === undefined) return recording.status;
   const elapsed = now - recording.demo_started_at;
   if (elapsed < 3_000) return "PROCESSING";
@@ -147,6 +152,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({ [seedRecordingId]: seedAudioUrl });
   const createdUrls = useRef<string[]>([]);
+  const deletedAudio = useRef<Record<string, string>>({});
 
   useEffect(() => {
     let restored = initialState;
@@ -236,8 +242,43 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     return id;
   }
 
+  async function manageRecording(recording: Recording, action: RecordingAction, confirmation?: string) {
+    const current = state.recordings.find((r) => r.recording_id === recording.recording_id);
+    if (!current) throw new Error("Recording no longer exists.");
+    if (current.project_id === "example-project" || current.recording_id.startsWith("example-")) throw new Error("Example speeches are read-only.");
+    if ((current.revision ?? 0) !== (recording.revision ?? 0)) throw new Error("Recording changed. Refresh and try again.");
+    if (action === "delete" && !["COMPLETE", "FAILED", "AWAITING_UPLOAD", "UPLOADED"].includes(current.status)) throw new Error("Wait for processing to finish before deleting.");
+    if (action === "restore" && (current.status !== "DELETED" || !current.recovery_until || Date.parse(current.recovery_until) < Date.now())) throw new Error("This recording can no longer be restored.");
+    if (action === "purge" && (confirmation !== current.recording_id || !isRemoved(current.status))) throw new Error("Type the recording ID to confirm permanent deletion.");
+    const next: Recording = action === "delete"
+      ? { ...current, status: "DELETED", status_before_delete: current.status, deleted_at: new Date().toISOString(), recovery_until: new Date(Date.now() + limitsJson.deleted_recovery_days * 86400000).toISOString(), revision: (current.revision ?? 0) + 1 }
+      : { ...current, status: current.status_before_delete ?? "COMPLETE", deleted_at: undefined, recovery_until: undefined, revision: (current.revision ?? 0) + 1 };
+    setState((previous) => {
+      const reviews = { ...previous.reviews };
+      if (action === "purge") delete reviews[current.recording_id];
+      return { ...previous, reviews, recordings: action === "purge" ? previous.recordings.filter((r) => r.recording_id !== current.recording_id) : previous.recordings.map((r) => r.recording_id === next.recording_id ? next : r) };
+    });
+    if (action === "restore") {
+      const url = deletedAudio.current[current.recording_id] ?? (current.recording_id === seedRecordingId ? seedAudioUrl : undefined);
+      if (url) setAudioUrls((items) => ({ ...items, [current.recording_id]: url }));
+    }
+    if (action === "delete" && audioUrls[current.recording_id]) deletedAudio.current[current.recording_id] = audioUrls[current.recording_id];
+    if (action === "purge") {
+      const url = deletedAudio.current[current.recording_id];
+      if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+      delete deletedAudio.current[current.recording_id];
+    }
+    if (action !== "restore") setAudioUrls((items) => { const next = { ...items }; delete next[current.recording_id]; return next; });
+  }
+
+  async function listTrash(cursor?: string) {
+    const offset = cursor ? Number(cursor) : 0;
+    const items = state.recordings.filter((r) => isRemoved(r.status));
+    return { items: items.slice(offset, offset + 50), next_cursor: offset + 50 < items.length ? String(offset + 50) : undefined };
+  }
+
   return (
-    <DemoContext.Provider value={{ ...state, ready, limits: limitsJson, audioUrls, createProject, createRecording }}>
+    <DemoContext.Provider value={{ ...state, recordings: state.recordings.filter((r) => !isRemoved(r.status)), listTrash, manageRecording, ready, limits: limitsJson, audioUrls, createProject, createRecording }}>
       {children}
     </DemoContext.Provider>
   );

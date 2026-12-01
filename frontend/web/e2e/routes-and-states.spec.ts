@@ -38,7 +38,7 @@ async function uploadHome(page: Page, title?: string) {
     mimeType: "audio/wav",
     buffer: Buffer.from("RIFF----WAVEfmt "),
   });
-  await page.getByRole("button", { name: "Start presentation with audio" }).click();
+  await page.getByRole("button", { name: "Analyze demo recording" }).click();
 }
 
 test.describe("home and project route states", () => {
@@ -57,7 +57,7 @@ test.describe("home and project route states", () => {
 
     await page.getByRole("button", { name: "+ New presentation" }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: "fallback.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") });
-    await page.getByRole("button", { name: "Start presentation with audio" }).click();
+    await page.getByRole("button", { name: "Analyze demo recording" }).click();
     await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: /^Presentation [A-Z][a-z]{2} \d{1,2}$/ })).toBeVisible();
   });
@@ -107,8 +107,8 @@ test.describe("analyzing and results route states", () => {
   test("treats purge-pending recordings as unavailable", async ({ page }) => {
     await setState(page, baseState([recording("purged", "PURGE_PENDING", "2026-11-02T00:00:00.000Z")]));
     await page.goto("/recordings/purged/analyzing");
-    await expect(page.getByRole("heading", { name: "Recording unavailable" })).toBeVisible();
-    await expect(page.getByText("This recording is unavailable.")).toBeVisible();
+    await expect(page.getByText("Recording not found.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "All presentations", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Analysis stages" })).toHaveCount(0);
   });
 
@@ -188,3 +188,89 @@ test.describe("responsive route smoke", () => {
     await expect(page.getByRole("link", { name: "MY PRESENTATIONS" })).toBeFocused();
   });
 });
+
+test("moves a local recording through Trash, restore and permanent confirmation", async ({ page }) => {
+  await page.goto("/trash");
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), { key: storageKey, value: baseState([recording("manage-local", "COMPLETE", "2026-11-02T00:00:00.000Z")]) });
+  await page.goto("/projects/coverage-project");
+  await page.getByRole("button", { name: "Actions for Take 01", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("link", { name: "Review →" })).toBeVisible();
+  await page.getByRole("button", { name: "Actions for Take 01", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await expect(page.getByText("No attempts yet.", { exact: false })).toBeVisible();
+  await page.goto("/trash");
+  await page.reload();
+  await expect(page.getByText("ID: manage-local", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
+  await dialog.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+  await page.goto("/recordings/manage-local");
+  await page.getByRole("button", { name: "Actions for Take 01", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
+  await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/coverage-project\?notice=recording-trashed$/);
+  await expect(page.getByRole("status")).toHaveText("Recording moved to Trash");
+  await page.goto("/trash");
+  await page.getByRole("button", { name: "Delete permanently", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
+  await dialog.getByRole("textbox").fill("manage-local");
+  await dialog.getByRole("button", { name: "Delete permanently" }).click();
+  await expect(page.getByText("Trash is empty.")).toBeVisible();
+});
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`keeps review prominent and actions keyboard accessible at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await setState(page, baseState([
+      recording("menu-complete", "COMPLETE", "2026-11-01T01:00:00.000Z"),
+      recording("menu-failed", "FAILED", "2026-11-01T02:00:00.000Z", { failure_reason: "Fixture failure" }),
+      recording("menu-complete-2", "COMPLETE", "2026-11-01T03:00:00.000Z"),
+    ]));
+    await page.goto(`/projects/${projectId}`);
+    await expect(page.getByRole("link", { name: "Review →" })).toHaveCount(2);
+    const actions = page.getByRole("button", { name: /^Actions for Take/ });
+    await expect(actions).toHaveCount(3);
+    const edges = await actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().right));
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThan(1);
+    const failed = page.locator("li").filter({ hasText: "Fixture failure" });
+    await expect(failed.getByRole("link", { name: "Review →" })).toHaveCount(0);
+    const trigger = failed.getByRole("button", { name: "Actions for Take 02" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const item = page.getByRole("menuitem", { name: "Move to Trash" });
+    await expect(item).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(item).toHaveCount(0);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(item).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `/tmp/speakup-attempts-${viewport.width}.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await page.getByRole("link", { name: "Review →" }).first().click();
+    await expect(page.getByRole("heading", { name: "Your demo recording" })).toBeVisible();
+    const headerMenu = page.getByRole("button", { name: "Actions for Take 03" });
+    const heading = await page.getByRole("heading", { name: "Your demo recording" }).boundingBox();
+    const menu = await headerMenu.boundingBox();
+    expect(Math.abs(menu!.y - heading!.y)).toBeLessThan(2);
+    await expect(page.getByRole("link", { name: "New attempt →" }).first()).toBeVisible();
+    await page.screenshot({ path: `/tmp/speakup-review-${viewport.width}.png`, fullPage: true });
+    await page.getByRole("link", { name: "New attempt →" }).first().click();
+    await expect(page.getByText("For scores, aim to speak for 90–110 seconds. Shorter recordings still get a transcript and measurements.")).toBeVisible();
+  });
+}
