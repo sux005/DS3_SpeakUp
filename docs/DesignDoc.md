@@ -419,8 +419,9 @@ intent, not the deployed behaviour.
   refused) exist only in templates; no production stack is deployed.
 - The proposed opt-out from AWS using Transcribe content has not been
   checked.
-- Template linting (`cfn-lint`) and policy checks (`cfn-guard`) have not been
-  run.
+- `cfn-lint` 1.58.0 reported zero findings for `infra/speakup.yaml` in `us-east-2`
+  on `9e5689f`. CloudFormation Guard policy checks remain pending. The repository
+  has no Guard rules file.
 
 ## Deployment status and validation
 
@@ -493,11 +494,13 @@ outstanding work. Optional integrations are marked.
    site's `/auth/callback` on the Cognito client. *(Optional, currently off)*
    Enable AWS live transcription only after the
    [rollout plan](live-transcription-rollout.md)'s backend steps pass.
-3. On the hosted URL, test email sign-in, microphone permission, live text
-   and pace, pause/resume, signed upload, completed review with playback, and
-   account isolation. Use a non-private demo clip. *(Optional)* Test Google
-   sign-in when enabled, and confirm that recording and submission work if
-   an AWS live stream fails.
+3. On the hosted URL, test email sign-in, microphone permission, provisional
+   live text and pace where supported, and pause/resume. Submit a new non-private
+   clip with at least 60 seconds of speaking time and check the timed transcript,
+   rubric scores, and playback after processing. Use a second QA account to
+   verify that the first account's recording cannot be opened. If a rollout
+   enables Google sign-in or AWS streaming, test those features as well and
+   confirm that recording and submission still work when streaming fails.
 4. If AWS live transcription cannot pass rehearsal, rebuild with it
    disabled. If a backend update must be reverted, restore the previous
    template and versioned artifacts after reviewing the rollback change set.

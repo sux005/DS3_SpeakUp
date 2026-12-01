@@ -75,12 +75,143 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+describe("home walkthrough", () => {
+  // jsdom has no modal dialogs; open and close them as a browser would.
+  beforeEach(() => {
+    window.localStorage.clear();
+    Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }));
+    harness.store.projects = [];
+    harness.store.recordings = [];
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    vi.unstubAllGlobals();
+  });
+
+  const welcome = () => screen.queryByRole("region", { name: "Welcome from your guide" });
+  // The walkthrough is replayed from the Help menu.
+  const showAround = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show me around/ }));
+  };
+
+  it("welcomes a first-time visitor in the scene, then points at the real starting controls", async () => {
+    render(<Home />);
+    const guide = welcome()!;
+    // Part of the page rather than a modal: nothing is dimmed and focus is not moved.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(within(guide).getByRole("heading", { name: "Hey! Ready to practice together?" })).toBeTruthy();
+    fireEvent.click(within(guide).getByRole("button", { name: "Next" }));
+    expect(within(guide).getByRole("heading", { name: "How a practice goes" })).toBeTruthy();
+    fireEvent.click(within(guide).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(guide).getByRole("button", { name: "Show me around" }));
+    expect(welcome()).toBeNull();
+
+    // The tips are not modal: the page stays usable while each control is outlined.
+    const tips = await screen.findByRole("region", { name: "Walkthrough" });
+    expect(within(tips).getByRole("heading", { name: "Guided practice" })).toBeTruthy();
+    const practice = screen.getByRole("link", { name: "Try a 2-minute practice speech" });
+    await waitFor(() => expect(practice.getAttribute("data-tour-active")).toBe("true"));
+    expect((screen.getByRole("button", { name: "+ New presentation" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(tips).getByRole("button", { name: "Next" }));
+    expect(within(tips).getByRole("heading", { name: "Your own presentation" })).toBeTruthy();
+    expect(practice.hasAttribute("data-tour-active")).toBe(false);
+    fireEvent.click(within(tips).getByRole("button", { name: "Next" }));
+    // The site navigation is not on this test page, so that step is left out.
+    expect(within(tips).getByRole("heading", { name: "Help is here" })).toBeTruthy();
+    fireEvent.click(within(tips).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("region", { name: "Walkthrough" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(practice));
+    expect(JSON.parse(window.localStorage.getItem("speakup-walkthrough")!).welcome).toBe("done");
+  });
+
+  it("skips with Escape or Skip, remembers it, and can be replayed", async () => {
+    const { unmount } = render(<Home />);
+    fireEvent.keyDown(within(welcome()!).getByRole("button", { name: "Next" }), { key: "Escape" });
+    expect(welcome()).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
+    expect(JSON.parse(window.localStorage.getItem("speakup-walkthrough")!)).toEqual({ welcome: "skipped", tips: { recorder: true, results: true } });
+    unmount();
+
+    render(<Home />);
+    expect(welcome()).toBeNull();
+    showAround();
+    expect(welcome()).toBeTruthy();
+    // A replay was asked for, so focus moves to the guide's message.
+    await waitFor(() => expect(document.activeElement).toBe(within(welcome()!).getByRole("heading", { name: "Hey! Ready to practice together?" })));
+    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip intro" }));
+    expect(welcome()).toBeNull();
+  });
+
+  it("does not interrupt returning users, or anyone who finished the earlier intro, but offers a replay", () => {
+    harness.store.projects = [project()];
+    harness.store.recordings = [recording("recording-1")];
+    const { unmount } = render(<Home />);
+    expect(welcome()).toBeNull();
+    showAround();
+    expect(welcome()).toBeTruthy();
+    unmount();
+
+    window.localStorage.clear();
+    window.localStorage.setItem("speakup-intro-done", "1");
+    harness.store.projects = [];
+    harness.store.recordings = [];
+    render(<Home />);
+    expect(welcome()).toBeNull();
+  });
+
+  it("never opens over the new-presentation recorder, and hides Replay while it is open", () => {
+    window.localStorage.setItem("speakup-walkthrough", JSON.stringify({ welcome: "done", tips: {} }));
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(screen.queryByRole("button", { name: /Show me around/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(welcome()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
+    // Closing the recorder does not open anything unprompted.
+    expect(welcome()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(screen.getByRole("button", { name: /Show me around/ })).toBeTruthy();
+  });
+
+  it("does not bring a replayed welcome back after starting a presentation", () => {
+    harness.store.projects = [project()];
+    harness.store.recordings = [recording("recording-1")];
+    window.localStorage.setItem("speakup-walkthrough", JSON.stringify({ welcome: "done", tips: { recorder: true } }));
+    render(<Home />);
+    showAround();
+    expect(welcome()).toBeTruthy();
+    const newButton = screen.getByRole("button", { name: "+ New presentation" });
+    fireEvent.click(newButton);
+    expect(welcome()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(welcome()).toBeNull();
+  });
+
+  it("still works for this visit when browser storage is blocked", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    render(<Home />);
+    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip intro" }));
+    expect(welcome()).toBeNull();
+    getItem.mockRestore();
+    setItem.mockRestore();
+    // Storage works again: replaying saves normally and clears the in-memory copy.
+    showAround();
+    expect(welcome()).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem("speakup-walkthrough")!).welcome).toBe("pending");
+  });
+});
+
 describe("home and project routes", () => {
   it("shows the shared examples separately and keeps their project read-only", () => {
     harness.store.projects = [project(), { ...project("example-project"), project_title: "Example speeches" }];
     harness.store.recordings = [recording("recording-1"), recording("example-strong", "COMPLETE", "example-project"), recording("example-improve", "COMPLETE", "example-project")];
     render(<Home />);
-    expect(screen.getByRole("link", { name: /Explore the example project/ }).getAttribute("href")).toBe("/projects/example-project");
+    expect(screen.getByRole("link", { name: /Explore the example speeches/ }).getAttribute("href")).toBe("/projects/example-project");
     expect(screen.queryByRole("heading", { name: "Other presentations" })).toBeNull();
     cleanup();
 
@@ -152,8 +283,11 @@ describe("home and project routes", () => {
     harness.store.ready = true;
     harness.store.projects = [];
     render(<Home />);
-    expect(screen.getByText(/No presentations yet/)).toBeTruthy();
+    // A first visit shows the two starting paths instead of an empty list.
+    expect(screen.queryByText(/No presentations yet/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your presentations" })).toBeNull();
     expect(screen.getByRole("link", { name: "Try a 2-minute practice speech" }).getAttribute("href")).toBe("/practice");
+    expect((screen.getByRole("button", { name: "+ New presentation" }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("link", { name: "2-minute practice" })).toBeNull();
   });
 
@@ -166,7 +300,7 @@ describe("home and project routes", () => {
   it("toggles the home form and submits a custom titled presentation", async () => {
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
-    fireEvent.change(screen.getByPlaceholderText("We’ll use today’s date if you skip this"), { target: { value: "  Talk  " } });
+    fireEvent.change(screen.getByPlaceholderText("Defaults to today’s date"), { target: { value: "  Talk  " } });
     expect(harness.store.createProject).not.toHaveBeenCalled();
     expect(harness.store.createRecording).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
@@ -191,15 +325,30 @@ describe("home and project routes", () => {
     confirm.mockRestore();
   });
 
+  it("cancels the recorder from inside its panel, asking first when there is a take, and returns focus", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mock: take recorded" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    expect(screen.getByText("Start with your audio")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "+ New presentation" })));
+    confirm.mockRestore();
+  });
+
   it("makes the recent card's New attempt secondary while the new-presentation recorder is open", () => {
     render(<Home />);
     const newAttempt = () => within(screen.getByText("Pick up where you left off").closest("section")!).getByRole("link", { name: "+ New attempt" });
-    expect(newAttempt().className).toContain("bg-peach");
+    expect(newAttempt().className).toContain("bg-amber");
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
     expect(newAttempt().className).toContain("bg-card");
-    expect(newAttempt().className).not.toContain("bg-peach");
+    expect(newAttempt().className).not.toContain("bg-amber");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(newAttempt().className).toContain("bg-peach");
+    expect(newAttempt().className).toContain("bg-amber");
   });
 
   it("shows a failed load with Try again instead of an empty presentation list", () => {

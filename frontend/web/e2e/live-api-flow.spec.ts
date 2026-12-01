@@ -179,7 +179,7 @@ async function installLiveApi(page: Page, options: {
 
 async function uploadFromHome(page: Page, title = "Live rehearsal") {
   await page.getByRole("button", { name: "+ New presentation" }).click();
-  await page.getByPlaceholder("We’ll use today’s date if you skip this").fill(title);
+  await page.getByPlaceholder("Defaults to today’s date").fill(title);
   await page.locator('input[type="file"]').setInputFiles({
     name: "live-take.wav",
     mimeType: "audio/wav",
@@ -270,6 +270,8 @@ test("shows the backend failure state when processing fails", async ({ page }) =
 test("shows a rate-limit error when the projects API returns 429", async ({ page }) => {
   await installLiveApi(page, { statuses: ["PROCESSING"], rateLimitProjects: true });
   await page.goto("/");
-  await expect(page.getByRole("alert").filter({ hasText: "Too many requests" })).toHaveText("Too many requests");
-  await expect(page.getByText("No presentations yet.")).toBeVisible();
+  const presentations = page.getByRole("region", { name: "Your presentations" });
+  await expect(presentations.getByText("Too many requests", { exact: true })).toBeVisible();
+  await expect(presentations.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(presentations.getByText("No presentations yet.")).toHaveCount(0);
 });

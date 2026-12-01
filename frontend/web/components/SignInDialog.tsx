@@ -6,7 +6,7 @@ import { NeedsConfirmationError, PASSWORD_RULES, friendlyAuthError, useAuth } fr
 
 type Mode = "signin" | "signup" | "confirm";
 
-const field = "rounded-xl border-2 border-outline bg-cream px-3 py-2.5 text-base font-normal text-night";
+const field = "rounded-md border-2 border-outline bg-cream px-3 py-2.5 text-base font-normal text-night";
 const fieldLabel = "flex flex-col gap-1.5 text-sm font-semibold text-mint";
 const textButton = "cursor-pointer font-semibold text-mint underline underline-offset-4 disabled:opacity-60";
 
@@ -116,17 +116,17 @@ export function SignInDialog({ inline = false }: { inline?: boolean }) {
       if (!inline && event.target === event.currentTarget) closeSignIn();
     }}>
       <div ref={panel} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={titleId} data-surface="dark"
-        className="relative flex w-full max-w-md flex-col gap-5 rounded-3xl border-2 border-outline bg-night p-7 md:p-8">
+        className="frame-panel relative flex w-full max-w-md flex-col gap-5 rounded-md p-7 md:p-8">
         {!inline && (
           <button type="button" aria-label="Close" onClick={closeSignIn}
-            className="absolute top-4 right-4 cursor-pointer rounded-full px-2 text-2xl leading-none text-cream/80 hover:text-cream">
+            className="absolute top-3 right-3 flex size-11 cursor-pointer items-center justify-center rounded-md text-2xl leading-none text-cream/80 hover:text-cream">
             ×
           </button>
         )}
         <div className="flex flex-col gap-2 pr-6">
           {inline
-            ? <h1 id={titleId} className="font-display text-3xl font-bold text-cream">{heading}</h1>
-            : <h2 id={titleId} className="font-display text-3xl font-bold text-cream">{heading}</h2>}
+            ? <h1 id={titleId} className="font-pixel text-3xl font-bold text-cream">{heading}</h1>
+            : <h2 id={titleId} className="font-pixel text-3xl font-bold text-cream">{heading}</h2>}
           <p className="text-[16px] text-cream/85">
             {mode === "confirm" ? "Check your inbox for a 6-digit code." : "An account keeps your recordings and scores so you can track your progress."}
           </p>
@@ -139,7 +139,7 @@ export function SignInDialog({ inline = false }: { inline?: boolean }) {
               Continue with Google
             </button>
             {signInHasPendingAction && (
-              <p className="text-sm text-peach">Google sign-in leaves this page, so anything not saved yet, like a recording, is lost. Use your email to keep it.</p>
+              <p className="text-sm text-amber">Google sign-in leaves this page, so anything not saved yet, like a recording, is lost. Use your email to keep it.</p>
             )}
             <p className="flex items-center gap-3 text-sm text-cream/70" aria-hidden="true">
               <span className="h-px flex-1 bg-night-line" />or use your email<span className="h-px flex-1 bg-night-line" />
@@ -170,7 +170,7 @@ export function SignInDialog({ inline = false }: { inline?: boolean }) {
             </label>
           )}
           {notice && <p className="text-[15px] text-mint" role="status">{notice}</p>}
-          {error && <p className="text-[15px] font-semibold text-peach" role="alert">{error}</p>}
+          {error && <p className="text-[15px] font-semibold text-amber" role="alert">{error}</p>}
           <button type="submit" disabled={busy} className={`${buttonClass("primary")} mt-1 disabled:opacity-60`}>
             {busy ? "Please wait…" : submitLabel}
           </button>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Mascot } from "@/components/Mascot";
+import { PixelGuide } from "@/components/PixelGuide";
 
 type Tone = "loading" | "error" | "plain";
 
@@ -16,7 +16,7 @@ function Cue({ tone }: { tone: Tone }) {
     return (
       <span aria-hidden="true" className="absolute -top-1 -right-3 flex size-8 items-center justify-center rounded-full border-2 border-outline bg-card">
         <svg viewBox="0 0 24 24" className="size-[18px]" fill="none">
-          <path d="M12 3.5 21.5 20h-19Z" className="fill-peach stroke-outline" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M12 3.5 21.5 20h-19Z" className="fill-amber stroke-outline" strokeWidth="2" strokeLinejoin="round" />
           <path d="M12 10v4.5M12 17.2v.1" className="stroke-outline" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       </span>
@@ -47,20 +47,23 @@ export function MascotState({
   if (busy) {
     return (
       <div role="status" className="flex items-center gap-4 py-4">
-        <Mascot className="w-14 shrink-0" sizes="96px" />
+        <PixelGuide className="w-14 shrink-0" sizes="56px" />
         <p className="text-[15px] text-muted">{message}</p>
       </div>
     );
   }
   return (
-    <div className="flex w-full flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-line px-6 py-10 text-center">
-      <span className="relative">
-        <Mascot className="w-28" sizes="192px" />
+    // The same framed navy panel as the guide and the recorder: portrait beside the message.
+    <div data-surface="dark" className="frame-panel flex w-full flex-col items-center gap-5 rounded-md px-6 py-8 text-center sm:flex-row sm:items-start sm:gap-7 sm:p-8 sm:text-left">
+      <span className="relative shrink-0">
+        <span aria-hidden="true" className="frame-portrait block w-24 p-1.5 sm:w-28"><PixelGuide className="w-full" sizes="112px" /></span>
         <Cue tone={tone} />
       </span>
-      <p className="font-display text-2xl font-bold text-ink">{message}</p>
-      {detail && <p className="max-w-md text-muted">{detail}</p>}
-      {children && <div className="mt-2 flex flex-wrap justify-center gap-3">{children}</div>}
+      <div className="flex min-w-0 flex-col items-center gap-2 sm:items-start sm:pt-2">
+        <p className="font-display text-2xl font-bold text-cream">{message}</p>
+        {detail && <p className="max-w-md text-cream/85">{detail}</p>}
+        {children && <div className="mt-3 flex flex-wrap justify-center gap-3 sm:justify-start">{children}</div>}
+      </div>
     </div>
   );
 }
