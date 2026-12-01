@@ -7,8 +7,8 @@ import { isRemoved } from "@/lib/recordings";
 import type { RecordingAction } from "@/lib/api";
 import type { Recording } from "@/lib/types";
 
-export function RecordingActions({ recording, label, onChanged }: {
-  recording: Recording; label: string; onChanged?: () => void;
+export function RecordingActions({ recording, label, onChanged, onDeleted }: {
+  recording: Recording; label: string; onChanged?: () => void; onDeleted?: () => void;
 }) {
   const store = useAppStore();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,6 +42,7 @@ export function RecordingActions({ recording, label, onChanged }: {
       await store.manageRecording(recording, action, confirmation);
       setAction(null);
       onChanged?.();
+      if (action === "delete") onDeleted?.();
       requestAnimationFrame(() => {
         if (!opener.current?.isConnected) {
           const heading = document.querySelector<HTMLElement>("main h1");
@@ -61,7 +62,7 @@ export function RecordingActions({ recording, label, onChanged }: {
         <button className="nav-link text-teal underline disabled:opacity-50" disabled={pending || expired || busy} onClick={() => open("restore")}>Restore</button>
         <button className="nav-link text-rust underline" disabled={busy} onClick={() => open("purge")}>{pending ? "Retry permanent deletion" : "Delete permanently"}</button>
         {pending && <span role="status">Deletion pending. Restore is unavailable.</span>}
-      </> : <button className="nav-link text-rust underline disabled:opacity-50" disabled={!canDelete || busy} title={!canDelete ? "Wait for processing to finish" : undefined} onClick={() => open("delete")}>Delete</button>}
+      </> : <Button variant="quiet" disabled={!canDelete || busy} title={!canDelete ? "Wait for processing to finish" : undefined} onClick={() => open("delete")}>Delete</Button>}
       <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) setAction(null); }}
         className="m-auto w-[min(92vw,34rem)] rounded-lg border-2 border-outline bg-card p-6 text-ink backdrop:bg-black/60">
         <h2 className="font-display text-xl font-bold">{title}</h2>

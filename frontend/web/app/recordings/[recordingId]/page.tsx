@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/Button";
 import { ResultsSkeleton, ReviewSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { ProgressCharts } from "@/components/ProgressCharts";
+import { RecordingActions } from "@/components/RecordingActions";
 import { AudioReviewPlayer } from "@/components/AudioReviewPlayer";
 import { ScoreCards } from "@/components/ScoreCards";
 import { EvidenceList, NextStep, Takeaway } from "@/components/ResultsSummary";
@@ -27,6 +28,7 @@ export default function ResultsPage() {
 }
 
 function ResultsContent() {
+  const router = useRouter();
   const { recordingId } = useParams<{ recordingId: string }>();
   const { projects, recordings, reviews, audioUrls, ready, live, error, refreshRecording, loadReview, loadAudio, loadError, reload } = useAppStore();
   const { signInOpen } = useAuth();
@@ -200,6 +202,12 @@ function ResultsContent() {
       {!example && <ProgressCharts takes={getTakes(recordings, take.project_id)} single="note" />}
       {!live && <p className="text-xs text-muted">Demo sample scores are shown only for the seeded recording. New local recordings have no calculated scores.</p>}
       {error && !reviewLoadFailed && <p className="text-sm text-amber" role="alert">{error}</p>}
+      {!example && (
+        <div className="w-full border-t-2 border-line pt-5">
+          <RecordingActions recording={take} label={`${project.project_title} · ${formatTake(take.take)}`}
+            onDeleted={() => router.replace(`/projects/${take.project_id}`)} />
+        </div>
+      )}
       {/* First results after a finished walkthrough: point out what is here, once. */}
       <ContextTips area="results" steps={RESULTS_TIPS} ready={Boolean(review && metrics) && !signInOpen} />
     </PageShell>

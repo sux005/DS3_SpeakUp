@@ -208,9 +208,10 @@ test("moves a local recording through Trash, restore and permanent confirmation"
   await page.getByRole("button", { name: "Restore", exact: true }).click();
   await dialog.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(page.getByText("Trash is empty.")).toBeVisible();
-  await page.goto("/projects/coverage-project");
+  await page.goto("/recordings/manage-local");
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await dialog.getByRole("button", { name: "Move to Trash", exact: true }).click();
+  await expect(page).toHaveURL(/\/projects\/coverage-project$/);
   await page.goto("/trash");
   await page.getByRole("button", { name: "Delete permanently", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Delete permanently" })).toBeDisabled();
