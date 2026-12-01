@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { Button, ButtonLink } from "@/components/Button";
 import { ResultsSkeleton, ReviewSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
+import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { ProgressCharts } from "@/components/ProgressCharts";
 import { AudioReviewPlayer } from "@/components/AudioReviewPlayer";
@@ -15,7 +16,7 @@ import { SyncedTranscript } from "@/components/SyncedTranscript";
 import { momentsFromAnalysis, momentsFromFeedback } from "@/lib/markers";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
-import { formatClock, formatDate, formatTake, getProject, getTake, getTakes } from "@/lib/recordings";
+import { formatClock, formatDate, formatTake, getProject, getTake, getTakes, isRemoved, notFoundDetail } from "@/lib/recordings";
 import { toSentences, wordTimes } from "@/lib/transcript";
 import type { FeedbackMoment } from "@/lib/types";
 
@@ -25,12 +26,14 @@ export default function ResultsPage() {
 
 function ResultsContent() {
   const { recordingId } = useParams<{ recordingId: string }>();
-  const { projects, recordings, reviews, audioUrls, ready, live, error, refreshRecording, loadReview, loadAudio } = useAppStore();
+  const { projects, recordings, reviews, audioUrls, ready, live, error, refreshRecording, loadReview, loadAudio, loadError, reload } = useAppStore();
   const [seekRequest, setSeekRequest] = useState<{ seconds: number }>();
   const [currentTime, setCurrentTime] = useState(0);
   const [selectedMoment, setSelectedMoment] = useState<FeedbackMoment | undefined>();
   const [revealRequest, setRevealRequest] = useState<{ seconds: number }>();
   const [audioFailed, setAudioFailed] = useState(false);
+  // The recording whose signed audio link could not be fetched (distinct from the file failing to play).
+  const [audioLinkFailedFor, setAudioLinkFailedFor] = useState<string | null>(null);
   const [reviewLoadFailed, setReviewLoadFailed] = useState(false);
   const handleAudioError = useCallback(() => setAudioFailed(true), []);
   const recording = recordings.find((item) => item.recording_id === recordingId);
@@ -62,16 +65,20 @@ function ResultsContent() {
 
   useEffect(() => {
     if (!live || recording?.status !== "COMPLETE") return;
-    void loadAudio(recordingId).catch(() => undefined);
+    void loadAudio(recordingId).catch(() => setAudioLinkFailedFor(recordingId));
   }, [live, recording?.status, recordingId, loadAudio]);
 
   if (!ready) return <PageShell><ResultsSkeleton /></PageShell>;
+  if (loadError) return <PageShell><LoadFailed message={loadError} onRetry={reload} /></PageShell>;
   if (error && !recording) return <PageShell><p role="alert">{error}</p><ButtonLink href="/">All presentations</ButtonLink></PageShell>;
   const take = getTake(recordings, recordingId);
-  if (!take) return <PageShell><MascotState message="Recording not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
-  if (take.status !== "COMPLETE") return <PageShell><MascotState tone="loading" message="This recording is not ready yet." detail="It is still being processed."><ButtonLink href={`/recordings/${recordingId}/analyzing`}>View status</ButtonLink></MascotState></PageShell>;
+  if (!take) return <PageShell><MascotState message="Recording not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  // Only a recording that is still on its way gets "not ready"; failed and removed ones say so.
+  if (take.status === "FAILED") return <PageShell><h1 className="sr-only">Analysis failed</h1><MascotState tone="error" message="This take didn’t make it through." detail={`${take.failure_reason ?? "Processing failed."} Nothing was scored.`}><ButtonLink href={`/projects/${take.project_id}/new`}>Try another attempt</ButtonLink><ButtonLink variant="secondary" href={`/projects/${take.project_id}`}>Back to presentation</ButtonLink></MascotState></PageShell>;
+  if (isRemoved(take.status)) return <PageShell><h1 className="sr-only">Recording unavailable</h1><MascotState message="This recording is no longer here." detail="It was removed, so there is nothing to play or review."><ButtonLink href={`/projects/${take.project_id}`}>Back to presentation</ButtonLink></MascotState></PageShell>;
+  if (take.status !== "COMPLETE") return <PageShell><h1 className="sr-only">Results not ready</h1><MascotState tone="loading" message="This recording is not ready yet." detail="It is still being processed."><ButtonLink href={`/recordings/${recordingId}/analyzing`}>View status</ButtonLink></MascotState></PageShell>;
   const project = getProject(projects, take.project_id);
-  if (!project) return <PageShell><MascotState message="Presentation not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  if (!project) return <PageShell><MascotState message="Presentation not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
 
   const review = reviews[recordingId];
   const example = take.project_id === EXAMPLE_PROJECT_ID;
@@ -100,7 +107,7 @@ function ResultsContent() {
           crumb={`${project.project_title.toUpperCase()} / ${takeLabel}`}
           crumbHref={`/projects/${take.project_id}`}
           title={example ? "Example review" : live || metrics ? "Your results" : "Your demo recording"}
-          subtitle={`${formatDate(take.created_at)}${metrics ? ` · ${formatClock(metrics.duration_seconds)}` : ""}${live ? "" : " · Local preview"}`}
+          subtitle={`${formatDate(take.created_at)}${metrics ? ` · ${formatClock(metrics.speaking_duration_seconds)} speaking time` : ""}${live ? "" : " · Local preview"}`}
         />
         {!example && <ButtonLink variant={review ? "secondary" : "primary"} href={practiceHref}>Practice again →</ButtonLink>}
       </div>
@@ -134,6 +141,7 @@ function ResultsContent() {
           <div className="flex min-w-0 flex-col gap-5">
             <h2 id="listen-heading" className="font-display text-2xl font-bold text-cream">Listen back</h2>
             <AudioReviewPlayer audioUrl={audioUrls[recordingId]} durationSeconds={metrics?.duration_seconds} seekRequest={seekRequest}
+              unavailableMessage={live ? (audioLinkFailedFor === recordingId ? "This recording couldn’t be loaded. Refresh the page to try again." : "Loading audio…") : undefined}
               moments={moments} onTimeChange={setCurrentTime} onLoadError={handleAudioError} onMomentSelect={(moment) => {
                 setRevealRequest({ seconds: moment.at });
                 if ((moment.kind === "strength" || moment.kind === "improve") && moment.observation && moment.nextStep) setSelectedMoment({

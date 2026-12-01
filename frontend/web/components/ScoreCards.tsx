@@ -2,14 +2,16 @@
 
 // One concise card per scored metric: the measured value and unit, the score
 // out of 4, the target, and one line of interpretation. That line is the
-// coaching category when the backend sent one; otherwise the plain difference
-// from the target, labelled as measured. The definition, the rubric tip and
+// coaching category when the backend sent one and it agrees with the measurement;
+// otherwise the plain difference from the target, labelled as measured. The definition, the rubric tip and
 // the full rubric table open on request. Scores come straight from the
 // analysis; nothing is recalculated here.
 
 import { useId, useState } from "react";
 import { RubricScore } from "@/components/RubricScore";
 import { minimumSpeakingSeconds, rubric, type MetricKey, type RubricMetric } from "@/lib/rubric";
+import { trustedCoaching } from "@/lib/coaching-check";
+import { rubricScore } from "@/lib/scores";
 import { compareToTarget, metricDisplay, targetText } from "@/lib/targets";
 import type { AnalysisMetrics, FeedbackCategory } from "@/lib/types";
 
@@ -43,7 +45,7 @@ function details(metric: MetricKey, metrics: AnalysisMetrics): string[] {
 function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metrics: AnalysisMetrics; coaching?: FeedbackCategory }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const score = metrics.rubric_scores[metric.key];
+  const score = rubricScore(metrics, metric.key);
   const display = metricDisplay(metric.key);
   const value = display.value(metrics);
   const [count, ...moreCounts] = details(metric.key, metrics);
@@ -72,7 +74,7 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
             <p><span className="font-semibold">Next step:</span> {coaching.next_step}</p>
           </>
         ) : score === null ? (
-          <p>Record at least {minimumSpeakingSeconds} seconds of speech to get a score.</p>
+          <p>Record at least {minimumSpeakingSeconds} seconds of speaking time to get a score.</p>
         ) : (
           <>
             <p className="label">Measured</p>
@@ -134,7 +136,7 @@ export function ScoreCards({ metrics, categories }: { metrics: AnalysisMetrics; 
   return (
     <div className="grid w-full gap-4 lg:grid-cols-3">
       {rubric.map((metric) => (
-        <ScoreCard key={metric.key} metric={metric} metrics={metrics} coaching={categories?.[categoryFor[metric.key]]} />
+        <ScoreCard key={metric.key} metric={metric} metrics={metrics} coaching={trustedCoaching(metric.key, metrics, categories?.[categoryFor[metric.key]])} />
       ))}
     </div>
   );

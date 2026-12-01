@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ProgressCharts } from "@/components/ProgressCharts";
-import type { Take } from "@/lib/types";
+import type { SummaryMetrics, Take } from "@/lib/types";
 import { summaryMetrics } from "../fixtures";
 
 const take = (id: string, score?: number): Take => ({
@@ -21,7 +21,58 @@ const take = (id: string, score?: number): Take => ({
   }),
 });
 
+// Measured but unscored: under the minimum speech, so every score is null.
+const unscored = (id: string, wpm: number, scores: Record<string, null | undefined> = { speaking_rate: null, filler_words: null, pauses_inside_sentences: null }): Take => ({
+  ...take(id),
+  summary_metrics: summaryMetrics({
+    rubric_status: "insufficient_speech", duration_seconds: 40, words_per_minute: wpm,
+    fillers_per_100_words: 2.5, pauses_per_speaking_minute: 7,
+    rubric_scores: scores as unknown as SummaryMetrics["rubric_scores"],
+  }),
+});
+
 describe("ProgressCharts", () => {
+  it("keeps an unscored attempt's measurements but does not call it scored or show 0", () => {
+    render(<ProgressCharts takes={[unscored("take1", 128)]} />);
+    expect(screen.getByRole("heading", { name: "Latest attempt, not scored" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Latest scored attempt" })).toBeNull();
+    expect(screen.getByText("128")).toBeTruthy();
+    expect(screen.getByText("2.5")).toBeTruthy();
+    expect(screen.getAllByText("Not scored")).toHaveLength(3);
+    expect(document.body.textContent).not.toMatch(/Score \d of 4/);
+  });
+
+  it("shows speaking time, the duration the 60 s minimum counts, not the first-to-last-word span", () => {
+    // The fixture's span (duration_seconds) is 60 s and its speaking time 9 s.
+    render(<ProgressCharts takes={[take("take1", 140)]} />);
+    expect(screen.getByText(/· 00:09 speaking time$/)).toBeTruthy();
+    expect(screen.queryByText(/01:00/)).toBeNull();
+  });
+
+  it("does not contradict the 60 s minimum for a take that was too short to score", () => {
+    // Presentation Nov 28: 63.56 s from first to last word, 49.24 s of speaking time, not scored.
+    const take = unscored("take1", 128);
+    take.summary_metrics = { ...take.summary_metrics!, duration_seconds: 63.56, speaking_duration_seconds: 49.24 };
+    render(<ProgressCharts takes={[take]} />);
+    expect(screen.getByText(/· 00:49 speaking time$/)).toBeTruthy();
+    expect(screen.queryByText(/01:03/)).toBeNull();
+    expect(screen.getAllByText("Not scored")).toHaveLength(3);
+  });
+
+  it("says the only measured attempt wasn't scored in the short note", () => {
+    render(<ProgressCharts takes={[unscored("take1", 128)]} single="note" />);
+    expect(screen.getByText(/only measured attempt so far, and it wasn’t scored/)).toBeTruthy();
+    expect(screen.queryByText(/only scored attempt/)).toBeNull();
+  });
+
+  it("labels an unscored attempt in a trend as not scored, including a missing score key", () => {
+    render(<ProgressCharts takes={[take("take1", 140), unscored("take2", 150, {})]} />);
+    expect(screen.getAllByText("Not scored")).toHaveLength(3);
+    expect(document.body.textContent).not.toContain("undefined");
+    expect(document.body.textContent).not.toContain("Score 0 of 4");
+    expect(screen.getByText(/Take 02 · 150/)).toBeTruthy();
+  });
+
   it("renders nothing when there are no scored takes", () => {
     const { container } = render(<ProgressCharts takes={[take("take1"), take("take2")]} />);
     expect(container.firstChild).toBeNull();
@@ -39,6 +90,9 @@ describe("ProgressCharts", () => {
     expect(screen.getByText(/Take 01 · 120/)).toBeTruthy();
     expect(screen.getByText(/Take 03 · 145/)).toBeTruthy();
     expect(screen.queryByText(/Take 02/)).toBeNull();
+    // Each take in a trend carries its rubric score, as the single-attempt view does.
+    expect(screen.getAllByText("Score 3 of 4")).toHaveLength(4);
+    expect(screen.getAllByText("Score 4 of 4")).toHaveLength(2);
     expect(document.querySelectorAll("svg")).toHaveLength(3);
     expect(document.querySelectorAll("circle")).toHaveLength(6);
     expect(document.body.textContent).not.toContain("NaN");
@@ -54,7 +108,7 @@ describe("ProgressCharts", () => {
     expect(screen.getByText(/Target: 135–155 WPM/)).toBeTruthy();
     expect(screen.getByText(/Target: fewer than 2/)).toBeTruthy();
     expect(screen.getByRole("img", { name: "140 WPM. Target: 135–155 WPM." })).toBeTruthy();
-    expect(screen.getByText("Trends appear here after a second scored attempt.")).toBeTruthy();
+    expect(screen.getByText("Trends appear here after your next measured attempt.")).toBeTruthy();
     expect(document.body.textContent).not.toContain("NaN");
   });
 

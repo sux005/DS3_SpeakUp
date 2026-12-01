@@ -144,11 +144,17 @@ PyTorch or native model wheels.
 For the local frontend demo, use Node.js 20.9 or newer and run `npm ci` in
 `frontend/web/`. The frontend uses Next.js, Vitest, React Testing Library, and
 Playwright. It supports sample data and a development API bridge; the bridge
-requires guest mode and is disabled in production. Transcript review uses
+requires guest mode and is disabled in production. Builds without
+`NEXT_PUBLIC_SPEAKUP_API_URL` show a site-wide sample-data banner. Vercel CLI
+deploys run from `frontend/web/` (project Root Directory `.`) and upload only
+the `frontend/web/.vercelignore` allowlist. Transcript review uses
 timed words with filler highlighting, filters, and click-to-seek playback.
 Recording, the single start/resume countdown, Pause / Resume, preview, retake
 confirmation, and provisional live transcript and pace run in the browser. Pause
 freezes active recording time; the live filler estimate is no longer shown.
+An unsaved take asks before Discard, Replace audio, Record again, sign-out,
+in-app links, reload or tab close, and browser Back/Forward (through the
+Navigation API where the browser marks the step cancellable).
 Live-mode page load still reads session, projects, and limits;
 **Start presentation with audio** triggers project creation and audio
 upload. With `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1`, the authenticated recorder
@@ -252,10 +258,15 @@ access uses the short-lived `speakup` profile.
   failures through the workflow, EventBridge fallback, and stale-workflow
   reconciler. Active workflows cannot be soft-deleted.
 - Keep Regional AWS resources in the project's selected Region, `us-east-2`.
+- CORS origins are exact: `CorsAllowedOrigin` plus at most one optional
+  `AdditionalCorsAllowedOrigin`. Never pass a comma list or wildcard. Cognito
+  callback and logout URLs use `CorsAllowedOrigin` only.
 - Pauses: the audio-prep worker stores `pause_inputs` (energy silences + Silero VAD
   speech, `src/audio/pause_detection.py`) in its report; the processor passes them to
   `score_transcribe_items(..., acoustic=...)`. Missing inputs fall back to Transcribe
-  word gaps. Acoustic intervals count only within transcript word gaps, and
+  word gaps. Since analysis 5.0.0, an energy silence is kept whole when it
+  touches a word gap or word boundary, and Silero gaps inside word gaps add
+  pauses that energy missed (`src/scoring/pauses.py`);
   `pause_detection_method` says which ran. `silero-vad` lives only in
   the audio worker requirements.
 - Never log audio bytes, transcript text, credentials, or pre-signed URLs.

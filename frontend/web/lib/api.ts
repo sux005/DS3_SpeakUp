@@ -211,6 +211,10 @@ async function sha256Base64(file: Blob) {
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
+// Browser recordings are labelled like "audio/webm;codecs=opus". The API accepts
+// only the bare media type, and the signed PUT then sends that same type.
+const mediaType = (type: string) => type.split(";")[0].trim().toLowerCase();
+
 // The whole upload: reserve, PUT the file to S3, then wait for analysis.
 // After the PUT, AWS starts processing on its own; the client only polls.
 export async function reserveAndUploadRecording(
@@ -224,7 +228,7 @@ export async function reserveAndUploadRecording(
     method: "POST",
     body: JSON.stringify({
       project_id: projectId,
-      content_type: file.type,
+      content_type: mediaType(file.type),
       sha256: await sha256Base64(file),
       content_length: file.size,
       // Same key on a retry = same recording, so retrying never double-uploads.

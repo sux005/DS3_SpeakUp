@@ -2,6 +2,7 @@
 
 import { SignInDialog } from "@/components/SignInDialog";
 import { useAuth } from "@/lib/auth";
+import { SIGN_OUT_WARNING, hasUnsavedRecording } from "@/lib/unsaved-recording";
 
 const linkButton = "nav-link cursor-pointer text-sm font-semibold tracking-wide text-ink";
 
@@ -12,12 +13,19 @@ export function AccountButton() {
   const { configured, ready, user, signInOpen, openSignIn, signOut } = useAuth();
   if (!configured || !ready) return null;
 
+  // Signing out clears the account's presentations, which removes the recorder on a
+  // new-attempt page and its take with it, so ask first while a take is unsaved.
+  function confirmSignOut() {
+    if (hasUnsavedRecording() && !window.confirm(SIGN_OUT_WARNING)) return;
+    void signOut();
+  }
+
   return (
     <>
       {user ? (
         <div className="flex items-center gap-3">
           <span className="hidden max-w-[16rem] truncate text-sm text-muted md:inline" title={user.email}>{user.email}</span>
-          <button type="button" className={linkButton} onClick={() => void signOut()}>SIGN OUT</button>
+          <button type="button" className={linkButton} onClick={confirmSignOut}>SIGN OUT</button>
         </div>
       ) : (
         <button type="button" className={linkButton} onClick={() => openSignIn()}>SIGN IN</button>

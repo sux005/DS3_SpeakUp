@@ -39,3 +39,18 @@ export function formatDate(iso: string, withYear = false) {
 export function formatScore(score: number | null) {
   return score === null ? "Not scored" : `${score}/4`;
 }
+
+/** A recording that was deleted, or is being purged: there is nothing left to process or review. */
+export function isRemoved(status: Recording["status"]) {
+  return status === "DELETED" || status === "PURGE_PENDING";
+}
+
+/**
+ * Detail for a link that matches no presentation or recording. With accounts
+ * (AWS mode) the data lives in the account, not in this browser.
+ */
+export function notFoundDetail(live: boolean) {
+  return live
+    ? "This link doesn’t match anything in your account. Check that you’re signed in to the right account."
+    : "Nothing saved in this browser matches this link.";
+}

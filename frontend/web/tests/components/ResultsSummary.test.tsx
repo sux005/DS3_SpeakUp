@@ -94,7 +94,7 @@ describe("EvidenceList", () => {
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(6);
     const first = metrics.filler_occurrences[0];
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(`Play from 00:0${Math.floor(first.start_seconds)}: Filler “${first.filler}”`) }));
+    fireEvent.click(screen.getByRole("button", { name: `Play 00:0${Math.floor(first.start_seconds)}`, description: `Filler “${first.filler}”` }));
     // A filler plays from its own time, and its sentence is found at that same time.
     expect(onSeek).toHaveBeenCalledWith(first.start_seconds, first.start_seconds);
   });
@@ -112,9 +112,9 @@ describe("EvidenceList", () => {
     fireEvent.click(within(row).getByRole("button"));
     expect(onSeek).toHaveBeenCalledOnce();
     expect(onSeek).toHaveBeenCalledWith(14.69, 15.16);
-    // The label still shows when the pause happens; the button says where playback starts.
-    expect(within(row).getByRole("button").textContent).toBe("00:15");
-    expect(within(row).getByRole("button").getAttribute("aria-label")).toBe("Play from 00:14: Pause inside a sentence, 0.5 s");
+    // The button shows when the pause happens, and its accessible name matches what it shows
+    // (playback itself starts at the word before, as asserted above).
+    expect(within(row).getByRole("button", { name: "Play 00:15", description: "Pause inside a sentence, 0.5 s" }).getAttribute("aria-label")).toBeNull();
   });
 
   it("falls back to one second before a pause when the transcript has no words", () => {
@@ -128,14 +128,14 @@ describe("EvidenceList", () => {
     const onSeek = vi.fn();
     const early: AnalysisMetrics = { ...metrics, filler_occurrences: [], pauses: [{ start_seconds: 0.7, end_seconds: 1.3, duration_seconds: 0.6, inside_sentence: true }] };
     render(<EvidenceList review={uncoached} metrics={early} canSeek onSeek={onSeek} />);
-    fireEvent.click(screen.getByRole("button", { name: "Play from 00:00: Pause inside a sentence, 0.6 s" }));
+    fireEvent.click(screen.getByRole("button", { name: "Play 00:00", description: "Pause inside a sentence, 0.6 s" }));
     expect(onSeek).toHaveBeenCalledWith(0, 0.7);
   });
 
   it("plays a coached moment from its own time", () => {
     const onSeek = vi.fn();
     render(<EvidenceList review={coached} metrics={metrics} canSeek onSeek={onSeek} />);
-    fireEvent.click(screen.getByRole("button", { name: /Play from 00:12: Try this/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Play 00:12", description: /Try this/ }));
     expect(onSeek).toHaveBeenCalledWith(12.5, 12.5);
   });
 

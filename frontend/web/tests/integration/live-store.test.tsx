@@ -53,6 +53,52 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("live store API handoff", () => {
+  it("reports a failed account load separately and loads again on reload", async () => {
+    mocks.getProjects.mockRejectedValueOnce(new Error("Network down"));
+    const { LiveProvider, useAppStore } = await import("@/lib/live-store");
+    function Probe() {
+      const store = useAppStore();
+      return <>
+        <output data-testid="load-error">{store.loadError ?? ""}</output>
+        <output data-testid="projects">{store.projects.map((item) => item.project_id).join(",")}</output>
+        <button onClick={store.reload}>Reload</button>
+      </>;
+    }
+    render(<LiveProvider><Probe /></LiveProvider>);
+    await waitFor(() => expect(screen.getByTestId("load-error").textContent).toBe("Network down"));
+    expect(screen.getByTestId("projects").textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(screen.getByTestId("projects").textContent).toContain("p1"));
+    expect(screen.getByTestId("load-error").textContent).toBe("");
+    expect(mocks.getProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a project and recording created while the account is still loading", async () => {
+    // The account load lists projects slowly; meanwhile a save creates a project and a recording.
+    let finishList!: (value: { items: unknown[] }) => void;
+    mocks.getProjects.mockReturnValueOnce(new Promise((resolve) => { finishList = resolve; }));
+    mocks.getRecording.mockResolvedValue({ project_id: "p2", recording_id: "r1", created_at: "2025-01-03T00:00:00Z", status: "UPLOADED" });
+    const { LiveProvider, useAppStore } = await import("@/lib/live-store");
+    function Probe() {
+      const store = useAppStore();
+      return <>
+        <output data-testid="projects">{store.projects.map((item) => item.project_id).join(",")}</output>
+        <output data-testid="recordings">{store.recordings.map((item) => item.recording_id).join(",")}</output>
+        <output data-testid="ready">{String(store.ready)}</output>
+        <button onClick={() => { void (async () => store.createRecording(await store.createProject("Warm-up", ""), new Blob(["audio"]), "take.webm"))(); }}>Save</button>
+      </>;
+    }
+    render(<LiveProvider><Probe /></LiveProvider>);
+    await waitFor(() => expect(mocks.getProjects).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByTestId("recordings").textContent).toBe("r1"));
+    // The list was read before the save, so it doesn't include the new project.
+    finishList({ items: [{ project_id: "p1", project_title: "Live project", description: "", created_at: "2025-01-01T00:00:00Z" }] });
+    await waitFor(() => expect(screen.getByTestId("ready").textContent).toBe("true"));
+    expect(screen.getByTestId("projects").textContent).toContain("p2");
+    expect(screen.getByTestId("recordings").textContent).toContain("r1");
+  });
+
   it("loads a shared example and never uploads into the example project", async () => {
     const { LiveProvider, useAppStore } = await import("@/lib/live-store");
     function Probe() {
