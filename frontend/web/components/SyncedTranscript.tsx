@@ -115,7 +115,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-tour="transcript" className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-display text-xl font-bold text-cream">Transcript</h3>
         <div className="flex gap-1 font-mono text-xs" role="group" aria-label="Show sentences">
           {filters.map(([value, label]) => (
@@ -137,7 +137,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
       <div className="relative">
       <ol
         ref={listRef}
-        className="relative max-h-[480px] overflow-y-auto overscroll-contain rounded-2xl border-2 border-night-line lg:max-h-[580px]"
+        className="relative max-h-[480px] overflow-y-auto overscroll-contain rounded-lg border-2 border-night-line lg:max-h-[580px]"
         aria-label="Transcript sentences"
         onWheel={stopFollowing}
         onTouchMove={stopFollowing}
@@ -158,10 +158,10 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
                   aria-current={isActive ? "true" : undefined}
                   onClick={(event) => seekFromSentence(event, sentence)}
                   className={`sentence-row flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left disabled:cursor-default sm:flex-row sm:gap-4 ${
-                    isActive ? "bg-night-soft text-cream" : "text-mint hover:bg-night-soft/60"
+                    isActive ? "bg-night-soft text-cream" : "text-cream/90 hover:bg-night-soft/60"
                   }`}
                 >
-                  <span className="w-24 shrink-0 pt-1 font-mono text-xs text-peach">
+                  <span className="w-24 shrink-0 pt-1 font-mono text-xs text-amber">
                     {formatClock(sentence.start)}
                     {sentence.tag && ` · ${sentence.tag}`}
                   </span>
@@ -182,7 +182,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
                           {inside.map((pause) => (
                             <span
                               key={pause.start_seconds}
-                              className={`mx-0.5 font-mono text-sm ${pause.inside_sentence === false ? "text-mint/80" : "font-bold text-peach"}`}
+                              className={`mx-0.5 font-mono text-sm ${pause.inside_sentence === false ? "text-mint/80" : "font-bold text-amber"}`}
                               title={`${pause.inside_sentence === false ? "Natural pause" : "Pause inside sentence"}, ${pauseLabel(pause)}`}
                             >
                               <span aria-hidden="true">‖</span>

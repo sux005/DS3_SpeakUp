@@ -17,24 +17,24 @@ function LoadingFrame({ label, children, className = "" }: { label: string; chil
 export function HomeSkeleton({ label = "Loading presentations" }: { label?: string }) {
   return (
     <LoadingFrame label={label}>
-      <div className="relative z-10 flex w-full flex-col gap-5 rounded-2xl border-2 border-line bg-card p-6 md:flex-row md:items-end md:justify-between md:p-7">
+      <div data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-5 rounded-md p-6 md:flex-row md:items-end md:justify-between md:p-7">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <Block className="h-3 w-36" />
           <Block className="h-9 w-3/4 max-w-md" />
           <Block className="h-5 w-full max-w-xl" />
         </div>
         <div className="flex flex-wrap gap-3">
-          <Block className="h-11 w-32 rounded-xl" />
-          <Block className="h-11 w-44 rounded-xl" />
+          <Block className="h-11 w-32 rounded-md" />
+          <Block className="h-11 w-44 rounded-md" />
         </div>
       </div>
       <div className="flex w-full flex-col gap-3">
         <Block className="h-8 w-56" />
-        <div className="overflow-hidden rounded-2xl border-2 border-line bg-card">
+        <div className="overflow-hidden rounded-lg border-2 border-line bg-card">
           {["w-52", "w-64", "w-44"].map((width, index) => (
             <div key={index} className="flex items-center justify-between gap-4 border-t-2 border-line px-5 py-4 first:border-t-0">
               <Block className={`h-5 ${width}`} />
-              <Block className="h-11 w-40 rounded-xl" />
+              <Block className="h-11 w-40 rounded-md" />
             </div>
           ))}
         </div>
@@ -52,9 +52,9 @@ export function ProjectSkeleton() {
           <Block className="h-11 w-72" />
           <Block className="h-5 w-64" />
         </div>
-        <Block className="h-11 w-36 rounded-xl" />
+        <Block className="h-11 w-36 rounded-md" />
       </div>
-      <div className="w-full overflow-hidden rounded-2xl border-2 border-line bg-card">
+      <div className="w-full overflow-hidden rounded-lg border-2 border-line bg-card">
         <Block className="m-5 h-8 w-48 md:m-7" />
         <div className="flex flex-col">
           {[0, 1, 2].map((row) => (
@@ -62,7 +62,7 @@ export function ProjectSkeleton() {
               <Block className="h-5 w-24" />
               <Block className="h-5 w-36" />
               <Block className="h-5 w-44" />
-              <Block className="h-11 w-28 rounded-xl" />
+              <Block className="h-11 w-28 rounded-md" />
             </div>
           ))}
         </div>
@@ -79,13 +79,13 @@ export function NewAttemptSkeleton() {
         <Block className="h-11 w-72" />
         <Block className="h-5 w-full max-w-xl" />
       </div>
-      <div data-surface="dark" className="flex w-full flex-col gap-8 rounded-3xl border-2 border-outline bg-night p-6 md:flex-row md:items-end md:p-10">
+      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:p-10">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <Block className="h-8 w-48 bg-night-soft" />
           <Block className="h-5 w-full max-w-xl bg-night-soft" />
-          <Block className="h-28 w-full rounded-2xl bg-night-soft" />
+          <Block className="h-28 w-full rounded-lg bg-night-soft" />
         </div>
-        <Block className="size-32 rounded-full bg-night-soft" />
+        <Block className="frame-portrait size-32 rounded-none bg-night-soft" />
       </div>
     </LoadingFrame>
   );
@@ -99,7 +99,7 @@ export function AnalyzingSkeleton() {
         <Block className="h-11 w-80" />
         <Block className="h-5 w-full max-w-xl" />
       </div>
-      <div data-surface="dark" className="flex w-full flex-col gap-8 rounded-3xl border-2 border-outline bg-night p-6 md:flex-row md:gap-12 md:p-12">
+      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:gap-12 md:p-12">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           {[0, 1, 2, 3].map((stage) => (
             <div key={stage} className="flex min-h-20 items-center gap-5 border-b border-night-line p-4 last:border-b-0">
@@ -111,7 +111,7 @@ export function AnalyzingSkeleton() {
             </div>
           ))}
         </div>
-        <Block className="size-32 shrink-0 self-center rounded-full bg-night-soft md:size-40" />
+        <Block className="frame-portrait size-32 shrink-0 self-center rounded-none bg-night-soft max-md:hidden md:size-40" />
       </div>
     </LoadingFrame>
   );
@@ -126,23 +126,23 @@ export function ResultsSkeleton() {
           <Block className="h-11 w-64" />
           <Block className="h-5 w-40" />
         </div>
-        <Block className="h-11 w-36 rounded-xl" />
+        <Block className="h-11 w-36 rounded-md" />
       </div>
-      <div className="w-full rounded-2xl border-2 border-line bg-pale p-6 md:p-8">
+      <div className="w-full rounded-lg border-2 border-line bg-pale p-6 md:p-8">
         <Block className="h-8 w-64" />
         <Block className="mt-4 h-5 w-full max-w-2xl" />
         <Block className="mt-2 h-5 w-3/4 max-w-xl" />
       </div>
       <div className="grid w-full gap-5 md:grid-cols-3">
         {[0, 1, 2].map((card) => (
-          <div key={card} className="rounded-2xl border-2 border-line bg-card p-5">
+          <div key={card} className="rounded-lg border-2 border-line bg-card p-5">
             <Block className="h-3 w-24" />
             <Block className="mt-4 h-12 w-28" />
             <Block className="mt-3 h-4 w-full" />
           </div>
         ))}
       </div>
-      <div className="h-48 w-full rounded-2xl border-2 border-line bg-card p-6"><Block className="h-6 w-48" /></div>
+      <div className="h-48 w-full rounded-lg border-2 border-line bg-card p-6"><Block className="h-6 w-48" /></div>
     </LoadingFrame>
   );
 }
@@ -150,21 +150,21 @@ export function ResultsSkeleton() {
 export function ReviewSkeleton() {
   return (
     <LoadingFrame label="Loading review details">
-      <div className="w-full rounded-2xl border-2 border-line bg-pale p-6 md:p-8">
+      <div className="w-full rounded-lg border-2 border-line bg-pale p-6 md:p-8">
         <Block className="h-8 w-64" />
         <Block className="mt-4 h-5 w-full max-w-2xl" />
         <Block className="mt-2 h-5 w-3/4 max-w-xl" />
       </div>
       <div className="grid w-full gap-5 md:grid-cols-3">
         {[0, 1, 2].map((card) => (
-          <div key={card} className="rounded-2xl border-2 border-line bg-card p-5">
+          <div key={card} className="rounded-lg border-2 border-line bg-card p-5">
             <Block className="h-3 w-24" />
             <Block className="mt-4 h-12 w-28" />
             <Block className="mt-3 h-4 w-full" />
           </div>
         ))}
       </div>
-      <div className="h-48 w-full rounded-2xl border-2 border-line bg-card p-6"><Block className="h-6 w-48" /></div>
+      <div className="h-48 w-full rounded-lg border-2 border-line bg-card p-6"><Block className="h-6 w-48" /></div>
     </LoadingFrame>
   );
 }

@@ -32,7 +32,7 @@ async function cleanHome(page: Page) {
 
 async function uploadHome(page: Page, title?: string) {
   await page.getByRole("button", { name: "+ New presentation" }).click();
-  if (title) await page.getByPlaceholder("We’ll use today’s date if you skip this").fill(title);
+  if (title) await page.getByPlaceholder("Defaults to today’s date").fill(title);
   await page.locator('input[type="file"]').setInputFiles({
     name: "browser-take.wav",
     mimeType: "audio/wav",
@@ -49,7 +49,7 @@ test.describe("home and project route states", () => {
     await expect(page.getByRole("heading", { name: "Practice your next presentation" })).toBeVisible();
     await uploadHome(page, "Custom rehearsal");
     await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
-    await page.getByRole("link", { name: "Return to project" }).click();
+    await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: "Custom rehearsal" })).toBeVisible();
     await page.goto("/");
     await expect(page).toHaveURL(/\/$/);
@@ -58,7 +58,7 @@ test.describe("home and project route states", () => {
     await page.getByRole("button", { name: "+ New presentation" }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: "fallback.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") });
     await page.getByRole("button", { name: "Start presentation with audio" }).click();
-    await page.getByRole("link", { name: "Return to project" }).click();
+    await page.getByRole("link", { name: "Return to presentation" }).click();
     await expect(page.getByRole("heading", { name: /^Presentation [A-Z][a-z]{2} \d{1,2}$/ })).toBeVisible();
   });
 
@@ -152,19 +152,38 @@ test.describe("responsive route smoke", () => {
     expect(horizontalOverflow).toBe(false);
   });
 
+  test("opens Help above the page content and starts the walkthrough from it", async ({ page }) => {
+    await cleanHome(page);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: "Help" }).click();
+      // A covered item fails Playwright's click check, which is the regression this guards.
+      await expect(page.getByRole("link", { name: /How SpeakUp works/ })).toBeVisible();
+      await page.getByRole("button", { name: /Show me around/ }).click();
+      const guide = page.getByRole("region", { name: "Welcome from your guide" });
+      await expect(guide).toBeVisible();
+      await expect(guide.getByRole("heading", { name: "Hey! Ready to practice together?" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(guide).toHaveCount(0);
+    }
+  });
+
   test("respects reduced motion and keeps controls keyboard reachable", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await setState(page, baseState([recording(processingId, "PROCESSING", "2026-11-02T00:00:00.000Z")]));
     await page.goto(`/recordings/${processingId}/analyzing`);
     await expect(page.locator(".analyzing-dots")).toBeVisible();
     const dotsAnimation = await page.locator(".analyzing-dots span").first().evaluate((element) => getComputedStyle(element).animationName);
-    const mascotAnimation = await page.locator(".mascot-float").evaluate((element) => getComputedStyle(element).animationName);
     expect(dotsAnimation).toBe("none");
-    expect(mascotAnimation).toBe("none");
+    // Nothing on the page animates with reduced motion (the mascot is a still, framed portrait).
+    const running = await page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === "running").length);
+    expect(running).toBe(0);
 
     await page.goto("/");
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "SpeakUp" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "PRACTICE", exact: true })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "MY PRESENTATIONS" })).toBeFocused();
   });

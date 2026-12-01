@@ -156,12 +156,14 @@ The seeded review's transcript and analysis in `data/demo/` were produced by the
 
 ## Theme
 
-The app is set in a prehistoric valley, after the DS3 dinosaur mascot. The product name stays SpeakUp.
+The app is set in a dusk jungle, after the DS3 dinosaur mascot. The product name stays SpeakUp.
 
 - **Layout.** Every page, the nav and the footer share one column (`pageColumn` in `components/PageHeading.tsx`, 1152px). Body text is 16 to 18px, metadata 14px, and monospace is kept for short details such as times.
-- **Colours.** Tokens live at the top of `app/globals.css`: a cream page, lighter paper for content cards, forest green task panels, the mascot's orange for the one primary action on a screen, and its violet for selected states. Dark mode is the same valley at dusk. Each text pairing is at least 4.5:1.
-- **Scenery.** `components/Scenery.tsx` holds original artwork: `ValleyBackdrop` (far mesas, lake and a ground slice with a cut edge), `Perch` (the rock ledge the mascot sits on), ferns and eggs. The backdrop and perch are used on the home page; the shared footer uses a quiet plant on working screens. Transcripts, scores and charts stay on plain surfaces.
-- **Motion.** Mist drifts and ferns sway as whole elements, and both stop when the system asks for reduced motion. The mascot is a still image.
+- **Colours.** Tokens live at the top of `app/globals.css`. Light theme is a parchment page with navy ink; dark theme is a navy night page with cream ink. In both, the header and task panels are framed navy (`.frame-panel`: a cream frame between dark outlines), the one primary action on a screen is amber, and the mascot's violet marks selected states. `tests/unit/contrast.test.ts` reads the tokens and checks every text pairing is at least 4.5:1.
+- **Type.** Pixelify Sans (`font-pixel`) is only for the wordmark, page titles, the guide's title and the sign-in heading. Everything people read at length, including controls, transcripts, metrics, feedback and presentation names, is DM Sans. Titles with numerals ("2-minute practice speech") also use DM Sans, because the pixel "2" reads like an "8".
+- **Artwork.** The supplied dusk-jungle painting is served from `public/scenery/` as pre-sized WebP files: the whole scene on wide screens and a portrait crop on phones (`components/DuskScene.tsx`). It appears only on the home page, over a navy gradient that keeps text legible if the image fails. Working screens stay calm.
+- **Walkthrough.** A first visit to the home page (no presentations yet) shows a welcome from the dinosaur inside the dusk scene: a framed dialogue box in the hero, part of the page rather than a modal, so nothing is dimmed and focus is not moved (`components/Walkthrough.tsx`, `SceneGuide`). Escape, "Skip intro" or "Got it" dismiss it and remember that. "Show me around" then moves to coachmarks: a non-modal panel that outlines the real controls (`data-tour` attributes) while the page stays usable. On wider screens it sits beside the control and follows it while scrolling; on phones, or when the control is out of view, it docks at the bottom. The recorder and results pages show their own tips once, only after a finished welcome and only while nothing is recording, unsaved or signing in. Text appears gradually; any activation shows the whole message and the next one moves on; nothing advances on its own; screen readers get whole messages; reduced motion shows text at once and stops the guide's small talking movement. The walkthrough never asks for the microphone, records or uploads. Progress is kept in this browser only (`lib/tour.ts`, key `speakup-walkthrough`; the older intro and returning-visitor flags count as done), so another browser or device starts fresh. "Show me around" in the home page's Help menu starts it again. There is no sound. Beside a recorder, the guide's bubble follows the recorder's state, stays quiet while recording, and after an error points to the error message, which the recorder always shows itself (`lib/recorder-bubble.ts`).
+- **Motion.** Small and functional: button presses, analysis progress and the recording dot. All of it stops when the system asks for reduced motion. The mascot is a still image.
 
 ### Mascot
 
@@ -173,7 +175,26 @@ The mascot is the approved artwork in `public/mascot/`: three transparent PNGs, 
 | `mascot-recording.png` | Ready to record and recording |
 | `mascot-results.png` | Transcript, scores and feedback |
 
-`components/Mascot.tsx` crops each file to its artwork, so all three draw at the same size and sit on the same baseline. The image never changes with state. State is shown beside it in ordinary text and small badges: `MascotState` adds loading dots or a warning badge, `MascotCoach` adds a speech bubble, and the recorder shows a red dot and timer. Do not redraw the mascot, recolour it or add expressions; to change it, replace the PNGs and update the `ART` bounds in `Mascot.tsx`. `app/icon.png` and `app/apple-icon.png` are crops of the neutral file's head.
+`components/Mascot.tsx` crops each file to its artwork, so all three draw at the same size and sit on the same baseline. The image never changes with state. State is shown beside it in ordinary text and small badges: `MascotState` adds loading dots or a warning badge, `MascotCoach` adds a speech bubble, and the recorder shows a red dot and timer. Do not redraw the mascot, recolour it or add expressions; to change it, replace the PNGs and update the `ART` bounds in `Mascot.tsx`. The project owner has also supplied a pixel-art neutral pose, used for the guide's welcoming and neutral states (walkthrough, loading, empty and error panels, processing): `public/mascot/pixel-guide-neutral*` via `components/PixelGuide.tsx`, trimmed of its transparent margin and served at its own proportions. It is a single pose; recording and results states still use the original PNGs until matching pixel poses exist. Guide portraits sit on a small crop of the dusk-jungle artwork (`public/scenery/guide-portrait-320.webp`). `app/icon.png` and `app/apple-icon.png` are crops of the neutral file's head.
+
+## Known issue: an unexpected pause in one browser test
+
+The browser test "replays a pause from the word before it, in a real audio
+element" (`e2e/demo-flow.spec.ts`) occasionally fails because playback stops
+early. In logged runs, the audio element received a `pause` event while it was
+healthy:
+- it had enough data, and there was no buffering, error or end event;
+- the element was not replaced and the page was not hidden;
+- no call went through the element's `pause()` method.
+
+Those causes are ruled out for the logged runs. Not ruled out:
+- the browser's media handling;
+- the test's silent audio, served through request interception;
+- the test's fixed timing.
+
+The cause is unknown. Whether pauses on the hosted site are related is also
+unknown, because no hosted session has been logged. When it fails, keep the
+test output before rerunning.
 
 ## Known issue: an unexpected pause in one browser test
 
@@ -205,8 +226,12 @@ test output before rerunning.
 | `lib/api.ts` | HTTP API and signed upload client |
 | `lib/recordings.ts` | Pure selectors and display formatting |
 | `components/RecorderUploader.tsx` | Microphone capture with one start/resume countdown, Pause / Resume, live transcript and pace, level meter, file selection, and local preview |
-| `components/Mascot.tsx`, `MascotCoach.tsx`, `MascotState.tsx` | The approved mascot PNGs, the speech bubble, and loading, empty and error panels |
-| `components/Scenery.tsx` | Valley backdrop, rock ledge, ferns, eggs and the footer |
+| `components/Mascot.tsx`, `MascotCoach.tsx`, `MascotState.tsx` | The approved mascot PNGs, the framed portrait and speech bubble, and loading, empty and error panels |
+| `components/DuskScene.tsx`, `components/Scenery.tsx` | The home page artwork, and the footer |
+| `components/PixelGuide.tsx`, `components/HelpMenu.tsx` | The pixel guide pose; the home page's Help menu (how SpeakUp works, show me around) |
+| `components/Walkthrough.tsx`, `lib/tour.ts` | The first-time walkthrough (welcome, coachmarks and contextual tips) and its saved progress |
+| `components/NavLinks.tsx`, `components/Icon.tsx` | Main navigation with the current page marked; small SVG icons for button labels |
+| `app/how-it-works/` | The record, processing, review and practice explainer (scoring details stay on `app/rubric/`) |
 | `components/ProgressCharts.tsx` | Single-attempt summary with target comparison, or trend charts once two attempts are scored |
 | `components/AudioReviewPlayer.tsx` | Playback controls and timeline markers |
 | `components/SyncedTranscript.tsx` | Transcript synced to playback, with follow mode |

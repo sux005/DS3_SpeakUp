@@ -243,7 +243,7 @@ export async function reserveAndUploadRecording(
     headers: reservation.required_headers,
     body: file,
   });
-  if (!put.ok) throw new ApiError(put.status, "UPLOAD_FAILED", "Uploading the file to S3 failed");
+  if (!put.ok) throw new ApiError(put.status, "UPLOAD_FAILED", "The upload didn’t finish. Check your connection and try again.");
 
   return reservation.recording_id;
 }

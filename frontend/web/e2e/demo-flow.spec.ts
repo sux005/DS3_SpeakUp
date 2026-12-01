@@ -67,16 +67,16 @@ test.describe("fixture-backed presentation navigation", () => {
     });
     await startWithCleanDemo(page);
     await page.goto(`/projects/${projectId}/new`);
-    await page.getByRole("button", { name: "● Record audio" }).click();
+    await page.getByRole("button", { name: "Record audio" }).click();
     await expect(page.getByText("Recording starts in 3…")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Ⅱ Pause recording" })).toBeVisible({ timeout: 5_000 });
-    await page.getByRole("button", { name: "Ⅱ Pause recording" }).click();
+    await expect(page.getByRole("button", { name: "Pause recording" })).toBeVisible({ timeout: 5_000 });
+    await page.getByRole("button", { name: "Pause recording" }).click();
     await expect(page.getByText(/^PAUSED \d\d:\d\d \/ 10:00$/)).toBeVisible();
-    await page.getByRole("button", { name: "▶ Resume recording" }).click();
+    await page.getByRole("button", { name: "Resume recording" }).click();
     await expect(page.getByText("Recording resumes in 3…")).toBeVisible();
     await expect(page.getByText("Recording resumes in 1…")).toBeVisible();
     await expect(page.getByText(/^RECORDING \d\d:\d\d \/ 10:00$/)).toBeVisible();
-    await page.getByRole("button", { name: "■ Stop recording" }).click();
+    await page.getByRole("button", { name: "Stop recording" }).click();
     await expect(page.getByLabel("Preview selected audio")).toBeVisible();
   });
 
@@ -97,7 +97,7 @@ test.describe("fixture-backed presentation navigation", () => {
   test("uploads a local audio file and enters analyzing without an API", async ({ page }) => {
     await startWithCleanDemo(page);
     await page.getByRole("button", { name: "+ New presentation" }).click();
-    await page.getByPlaceholder("We’ll use today’s date if you skip this").fill("Browser upload test");
+    await page.getByPlaceholder("Defaults to today’s date").fill("Browser upload test");
 
     await page.locator('input[type="file"]').setInputFiles({
       name: "practice.wav",
@@ -271,7 +271,7 @@ test.describe("theme and exception states", () => {
     await page.goto(`/recordings/${failedRecordingId}/analyzing`);
     await expect(page.getByRole("heading", { name: "Analysis failed" })).toBeVisible();
     await expect(page.getByText("Fixture failure")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Return to project" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to presentation" })).toBeVisible();
   });
 
   test("shows unavailable state for a deleted recording", async ({ page }) => {
