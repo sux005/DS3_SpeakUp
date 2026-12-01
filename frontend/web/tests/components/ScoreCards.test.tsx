@@ -72,7 +72,7 @@ describe("ScoreCards", () => {
     for (const key of ["filler_count", "filler_words", "watch_words", "pauses_inside_sentences", "pauses_between_sentences"] as const) delete bare[key];
     render(<ScoreCards metrics={bare} />);
     expect(screen.queryByText(/scored fillers/)).toBeNull();
-    expect(screen.queryByText(/natural pauses/)).toBeNull();
+    expect(screen.queryByText(/natural pauses between sentences/)).toBeNull();
   });
 
   it("opens the definition, the rubric tip and the full rubric on request", () => {

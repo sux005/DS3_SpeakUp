@@ -12,7 +12,8 @@ import { PRACTICE_PROMPTS, PRACTICE_SECONDS, nextPrompt, promptDescription, type
 
 // The 2-minute warm-up speech. A newcomer gets a topic with a few things to talk
 // about, records for up to two minutes, and the take becomes their first
-// presentation: a starting score to compare later practice against.
+// presentation: a starting score. Later attempts added to that same presentation
+// are compared with it; other presentations are not.
 export default function PracticePage() {
   const router = useRouter();
   const { createProject, createRecording, limits, ready, error, live } = useAppStore();
@@ -79,7 +80,7 @@ export default function PracticePage() {
         crumb="MY PRESENTATIONS"
         crumbHref="/"
         title="2-minute practice speech"
-        subtitle="Talk about the topic below for up to two minutes. Your score becomes the starting point that later practice is compared against."
+        subtitle="Talk about the topic below for up to two minutes. Your warm-up gives you a starting point. It’s saved under My presentations: open it and choose New attempt to compare your practice."
       />
 
       <section aria-labelledby="prompt-title" className="flex w-full flex-col gap-4 rounded-2xl border-2 border-outline bg-card p-6 md:p-7">
