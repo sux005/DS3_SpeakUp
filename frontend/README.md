@@ -21,7 +21,7 @@ owner-checked `analysis` artifact separately for timed filler and pause markers.
 
 Recording, the single start/resume countdown, Pause / Resume, preview, and
 retakes are local UI actions. Paused time does not use the active recording
-limit. In live mode, **Start presentation with audio** on the home form or New attempt page is
+limit. In live mode, **Score Audio** on the home form or New attempt page is
 the write boundary for project creation and audio upload. The page still reads
 session, project, and limit data on load. Browser speech recognition provides
 provisional live words and pace; the live UI does not show filler counts. A

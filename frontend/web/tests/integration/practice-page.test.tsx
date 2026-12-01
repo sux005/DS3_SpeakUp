@@ -17,7 +17,7 @@ const harness = vi.hoisted(() => ({
   },
   store: {
     ready: true,
-    live: false,
+    live: true,
     error: null as string | null,
     limits: { max_audio_upload_bytes: 104_857_600, max_audio_duration_seconds: 600 },
     createProject: vi.fn(async () => "practice-project"),
@@ -50,6 +50,7 @@ async function settle() {
 
 beforeEach(() => {
   harness.router.push.mockReset();
+  harness.store.live = true;
   harness.store.ready = true;
   harness.store.error = null;
   harness.store.createProject.mockClear();
@@ -87,7 +88,7 @@ describe("2-minute practice page", () => {
   it("saves the take as a warm-up presentation and opens its status", async () => {
     render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/practice-recording/analyzing"));
     expect(harness.store.createProject).toHaveBeenCalledWith(`Warm-up: ${PRACTICE_PROMPTS[0].title}`, expect.stringContaining(PRACTICE_PROMPTS[0].intro));
     expect(harness.store.createRecording).toHaveBeenCalledWith("practice-project", expect.any(Blob), "take.webm");
@@ -97,8 +98,8 @@ describe("2-minute practice page", () => {
     harness.auth.configured = true;
     render(<PracticePage />);
     await settle();
-    expect(screen.getByText(/sign in before your score is saved/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    expect(screen.getByText(/sign in when you submit/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     expect(harness.auth.openSignIn).toHaveBeenCalledWith(expect.any(Function));
     expect(harness.store.createProject).not.toHaveBeenCalled();
     act(() => harness.auth.openSignIn.mock.calls[0][0]());
@@ -111,7 +112,7 @@ describe("2-minute practice page", () => {
     harness.store.error = "Upload failed.";
     render(<PracticePage />);
     await settle();
-    expect(screen.queryByText(/sign in before your score is saved/)).toBeNull();
+    expect(screen.queryByText(/sign in when you submit/)).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe("Upload failed.");
   });
 
@@ -120,20 +121,20 @@ describe("2-minute practice page", () => {
     const { rerender } = render(<PracticePage />);
     await settle();
     act(() => harness.recorder.props?.onStatusChange?.("ready"));
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     // Signing in reloads the account, so the store briefly reports not ready.
     harness.auth.user = { sub: "u1", email: "a@b.co" };
     harness.store.ready = false;
     rerender(<PracticePage />);
     expect(screen.queryByText("Getting your practice ready…")).toBeNull();
-    expect(screen.getByRole("button", { name: "Score my practice speech" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Score Audio" })).toBeTruthy();
   });
 
   it("keeps a guest's submission pending until the save after sign-in finishes", async () => {
     harness.auth.configured = true;
     render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     let settled = false;
     void harness.recorder.lastSubmit!.then(() => { settled = true; }, () => { settled = true; });
     await settle();
@@ -148,7 +149,7 @@ describe("2-minute practice page", () => {
     harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed."));
     render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     act(() => harness.auth.openSignIn.mock.calls[0][0]());
     await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
     expect(harness.router.push).not.toHaveBeenCalled();
@@ -158,9 +159,9 @@ describe("2-minute practice page", () => {
     harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed."));
     render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
     expect(harness.store.createProject).toHaveBeenCalledTimes(1);
     expect(harness.store.createRecording).toHaveBeenCalledTimes(2);
@@ -171,7 +172,7 @@ describe("2-minute practice page", () => {
     harness.auth.configured = true;
     const { rerender } = render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     harness.auth.signInOpen = true;
     rerender(<PracticePage />);
     harness.auth.signInOpen = false;
@@ -186,7 +187,7 @@ describe("2-minute practice page", () => {
     harness.auth.user = { sub: "u1", email: "a@b.co" };
     render(<PracticePage />);
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
     expect(harness.auth.openSignIn).not.toHaveBeenCalled();
   });
@@ -196,4 +197,13 @@ describe("2-minute practice page", () => {
     render(<PracticePage />);
     expect(screen.getByText("Getting your practice ready…")).toBeTruthy();
   });
+});
+
+
+it("labels warm-up submission as simulated when using sample data", async () => {
+  harness.store.live = false;
+  render(<PracticePage />);
+  await settle();
+  expect(screen.getByRole("button", { name: "Analyze demo recording" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Score Audio" })).toBeNull();
 });

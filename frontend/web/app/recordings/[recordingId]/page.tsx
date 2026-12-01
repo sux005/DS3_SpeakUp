@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/Button";
 import { ResultsSkeleton, ReviewSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { ProgressCharts } from "@/components/ProgressCharts";
+import { RecordingActions } from "@/components/RecordingActions";
 import { AudioReviewPlayer } from "@/components/AudioReviewPlayer";
 import { ScoreCards } from "@/components/ScoreCards";
 import { EvidenceList, NextStep, Takeaway } from "@/components/ResultsSummary";
@@ -27,6 +28,7 @@ export default function ResultsPage() {
 }
 
 function ResultsContent() {
+  const router = useRouter();
   const { recordingId } = useParams<{ recordingId: string }>();
   const { projects, recordings, reviews, audioUrls, ready, live, error, refreshRecording, loadReview, loadAudio, loadError, reload } = useAppStore();
   const { signInOpen } = useAuth();
@@ -105,17 +107,21 @@ function ResultsContent() {
   return (
     <PageShell>
       {/* 1. Context and the way back to practicing */}
-      <div className="flex w-full flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      <div className="flex w-full flex-col gap-4">
         <PageHeading
           crumb={`${project.project_title.toUpperCase()} / ${takeLabel}`}
           crumbHref={`/projects/${take.project_id}`}
+          action={!example && <RecordingActions recording={take}
+            menuLabel={`Actions for ${formatTake(take.take)}`}
+            label={`${project.project_title} · ${formatTake(take.take)}`}
+            onDeleted={() => router.replace(`/projects/${take.project_id}?notice=recording-trashed`)} />}
           title={example ? "Example review" : live || metrics ? "Your results" : "Your demo recording"}
           subtitle={`${formatDate(take.created_at)}${metrics ? ` · ${formatClock(metrics.speaking_duration_seconds)} speaking time` : ""}${live ? "" : " · Local preview"}`}
         />
         {/* Once there is a review, its next step below is the main action, so this stays a quiet link. */}
-        {!example && (review
-          ? <Link href={practiceHref} className="nav-link font-semibold text-teal underline decoration-2 underline-offset-4">Practice again →</Link>
-          : <ButtonLink href={practiceHref}>Practice again →</ButtonLink>)}
+        {!example && <span>{review
+          ? <Link href={practiceHref} className="nav-link font-semibold text-teal underline decoration-2 underline-offset-4">New attempt →</Link>
+          : <ButtonLink href={practiceHref}>New attempt →</ButtonLink>}</span>}
       </div>
 
       {!metrics && live && !reviewLoadFailed && <ReviewSkeleton />}
@@ -126,6 +132,10 @@ function ResultsContent() {
           {live && <Button variant="secondary" onClick={retryReview}>Retry loading review</Button>}
         </div>
       )}
+
+      {!example && <p className="max-w-3xl text-muted">{moments.length > 0
+        ? "Replay a highlighted moment, choose one thing to work on, then record a new attempt."
+        : "Listen back to your recording, then record a new attempt."} Another attempt stays in this presentation{live ? " so you can compare measurements" : ""}.</p>}
 
       {/* 2. The takeaway: one strength, one priority */}
       {review && <Takeaway review={review} metrics={metrics} canSeek={canSeek} onSeek={playFrom} />}

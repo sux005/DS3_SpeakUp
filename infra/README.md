@@ -490,3 +490,19 @@ for later read-only observations and the checks still pending.
 Delete the CloudFormation stack to remove stateless resources and stop future idle
 logging. S3, DynamoDB, and Cognito are retained intentionally and must be reviewed
 and removed separately when their data is no longer needed.
+
+## Recording-management deployment handoff
+
+The new Trash UI requires an API deployment. Build the API artifact with
+`python3 scripts/build_lambda_packages.py`, upload the API ZIP to a new
+versioned deployment object, and prepare a reviewed CloudFormation change set
+using the updated `infra/speakup.yaml`. Update `ApiCodeS3Key` and
+`ApiCodeS3Version` to that artifact. Retain the deployed values of other
+parameters. Expected changes are the API Lambda's code and the authenticated
+`GET /recordings/trash` route. The route uses the API's existing owner-partition
+query permissions. Review the actual change set before execution.
+
+Deploy the API and route before publishing the matching frontend. Verify
+pagination and isolation using disposable QA fixtures/accounts. Existing
+recovery settings and permanent-delete confirmation contracts still apply.
+An API-only ZIP update does not create the new API Gateway route.

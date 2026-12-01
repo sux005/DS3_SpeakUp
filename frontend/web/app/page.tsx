@@ -104,7 +104,8 @@ export default function Home() {
   const [recorderStatus, setRecorderStatus] = useState<RecorderStatus>("idle");
   const [recorderError, setRecorderError] = useState<RecorderError | null>(null);
   const [title, setTitle] = useState("");
-  const pendingProject = useRef<{ name: string; id: string } | null>(null);
+  const [description, setDescription] = useState("");
+  const pendingProject = useRef<{ name: string; description: string; id: string } | null>(null);
   const newPresentationRef = useRef<HTMLElement>(null);
   const tour = useTour();
   // "Replay walkthrough" opens the welcome even for someone with presentations.
@@ -177,10 +178,10 @@ export default function Home() {
     // Throwing keeps the take in the recorder; only "saved" counts as saved.
     if (!ready) throw new Error("Your presentations are still loading. Try again in a moment.");
     const name = title.trim() || `Presentation ${new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date())}`;
-    let projectId = pendingProject.current?.name === name ? pendingProject.current.id : undefined;
+    let projectId = pendingProject.current?.name === name && pendingProject.current.description === description ? pendingProject.current.id : undefined;
     if (!projectId) {
-      projectId = await createProject(name, "");
-      pendingProject.current = { name, id: projectId };
+      projectId = await createProject(name, description);
+      pendingProject.current = { name, description, id: projectId };
     }
     const recordingId = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${recordingId}/analyzing`);
@@ -247,6 +248,7 @@ export default function Home() {
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice" data-tour="start-practice">2-minute practice</ButtonLink>}
             </div>
+            <p className="max-w-lg text-sm text-cream/85">A presentation keeps all your practice recordings of the same talk together.</p>
             <div className="text-[15px]">
               <HelpMenu onShowAround={replay} canShowAround={tour !== null && !showWelcome && !coaching && !creating} />
             </div>
@@ -258,6 +260,7 @@ export default function Home() {
       <ContextTips area="recorder" steps={RECORDER_TIPS} ready={creating && recorderStatus === "idle" && !signInOpen && !coaching && !showWelcome} />
 
       <div className={`${pageColumn} relative flex flex-col items-start gap-8 pt-8 pb-4 ${nothingBelowHero ? "hidden" : ""}`}>
+        {!signedOut && <Link href="/trash" className="nav-link text-sm text-muted underline">Trash</Link>}
         {creating && (
           <section ref={newPresentationRef} id="new-presentation" data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-8">
             {/* The same framed navy panel, with the guide, as every other recorder. */}
@@ -265,7 +268,7 @@ export default function Home() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-2xl font-bold text-cream">Start with your audio</h2>
-                <p className="mt-1.5 text-cream/85">Upload a file or record now. We’ll create the presentation when you start the review.</p>
+                <p className="mt-1.5 text-cream/85">Record or upload your own talk, then preview it. We’ll create the presentation when you submit.</p>
               </div>
               {/* The hero's Cancel can be scrolled out of view; this cancels from where you are.
                   Top right of the whole panel on wider screens, beside the heading on phones. */}
@@ -279,9 +282,14 @@ export default function Home() {
               <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
                 className="rounded-md border-2 border-outline bg-cream p-3 text-base font-normal text-night placeholder:text-night/70" placeholder="Defaults to today’s date" />
             </label>
+            <label className="flex max-w-xl flex-col gap-2 font-semibold text-cream">
+              Description (optional)
+              <textarea maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)}
+                className="rounded-md border-2 border-outline bg-cream p-3 text-base font-normal text-night" />
+            </label>
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}
-              submitLabel="Start presentation with audio"
+              submitLabel={live ? "Score Audio" : "Analyze demo recording"}
               onStatusChange={setRecorderStatus}
               onErrorChange={setRecorderError}
               onSubmit={startPresentation} />

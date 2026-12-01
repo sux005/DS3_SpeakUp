@@ -1,0 +1,57 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Recording } from "@/lib/types";
+const manage = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/live-store", () => ({ useAppStore: () => ({ limits: { deleted_recovery_days: 7 }, manageRecording: manage }) }));
+import { RecordingActions } from "@/components/RecordingActions";
+const take: Recording = { project_id: "p", recording_id: "recording-id", created_at: "2026-01-01", status: "COMPLETE", revision: 3 };
+beforeEach(() => {
+  manage.mockReset().mockResolvedValue(undefined);
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+});
+afterEach(cleanup);
+it("focuses Cancel, cancels without a request, and protects processing and examples", () => {
+  const view = render(<RecordingActions recording={take} label="Talk · Take 01" />);
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
+  expect(screen.getByRole("button", { name: "Cancel" })).toBe(document.activeElement);
+  expect(screen.getByText(/restore it for 7 days/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(manage).not.toHaveBeenCalled();
+  view.rerender(<RecordingActions recording={{ ...take, status: "PROCESSING" }} label="Take" />);
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  expect((screen.getByRole("menuitem") as HTMLButtonElement).disabled).toBe(true);
+  view.rerender(<RecordingActions recording={{ ...take, project_id: "example-project" }} label="Example" />);
+  expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+});
+it("keeps errors visible and only changes lists after confirmed success", async () => {
+  const changed = vi.fn();
+  manage.mockRejectedValueOnce(new Error("Revision conflict"));
+  render(<RecordingActions recording={take} label="Take 01" onChanged={changed} />);
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Revision conflict");
+  expect(manage).toHaveBeenCalledWith(take, "delete", "");
+  fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+it("requires exact typed confirmation and supports pending purge retries without restore", async () => {
+  let finish: () => void = () => {};
+  manage.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+  const pending = { ...take, status: "PURGE_PENDING" as const };
+  render(<RecordingActions recording={pending} label="Take 01" />);
+  expect((screen.getByText("Restore") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByText("Retry permanent deletion"));
+  const dialog = screen.getByRole("dialog");
+  const submit = within(dialog).getByRole("button", { name: "Delete permanently" }) as HTMLButtonElement;
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "wrong" } });
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: take.recording_id } });
+  fireEvent.click(submit);
+  expect(manage).toHaveBeenCalledWith(pending, "purge", take.recording_id);
+  expect(screen.getByRole("button", { name: "Working…" })).toBeTruthy();
+  finish();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

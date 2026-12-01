@@ -295,3 +295,12 @@ export async function waitForRecording(
     await new Promise((resolve) => setTimeout(resolve, everyMs));
   }
 }
+
+export type RecordingAction = "delete" | "restore" | "purge";
+export const getTrash = (token: string, cursor?: string) =>
+  request<{ items: Recording[]; next_cursor?: string }>(token, `/recordings/trash${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+
+export const manageRecording = (token: string, recording: Recording, action: RecordingAction, confirmation?: string) =>
+  request<Recording | { deleted_versions: number }>(token,
+    `/recordings/${encodeURIComponent(recording.recording_id)}${action === "restore" ? "/restore" : action === "purge" ? "/permanent" : ""}`,
+    { method: action === "restore" ? "POST" : "DELETE", body: JSON.stringify({ expected_revision: recording.revision, confirmation }) });

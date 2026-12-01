@@ -158,7 +158,7 @@ An unsaved take asks before Discard, Replace audio, Record again, sign-out,
 in-app links, reload or tab close, and browser Back/Forward (through the
 Navigation API where the browser marks the step cancellable).
 Live-mode page load still reads session, projects, and limits;
-**Start presentation with audio** triggers project creation and audio
+**Score Audio** triggers project creation and audio
 upload. With `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1`, the authenticated recorder
 uses a short-lived AWS Transcribe WebSocket session. Otherwise browser speech
 recognition may use a vendor service. The retake prompt
@@ -331,3 +331,22 @@ prompt. The development pipeline has completed live Amazon Transcribe runs. Its
 Bedrock Runtime quota remains unavailable, so the deployed `speakup-dev` stack
 enables feedback through the separately quota-managed Bedrock Mantle endpoint.
 Preserve `BedrockInferenceMode=mantle-chat` when updating that stack.
+
+### Recording management
+
+Recording deletion controls supersede the earlier UI deferral. Trash uses
+authenticated GET /recordings/trash with owner-scoped pagination, revision
+checks, and public recovery metadata. Deploy the API ZIP and template route
+before the frontend. Permanent deletion requires typed exact recording-ID
+confirmation. Test with mocks or disposable fixtures, preserving real saved
+data. Sample mode keeps its own persisted deletion state and makes no AWS
+requests. Regular descriptions are optional; warm-up descriptions remain
+automatic. Account-mode submission is Score Audio across home, warm-up, and New attempt;
+sample-mode submission is Analyze demo recording. Before capture, explain the
+90–110 second aim and 60-second measured-speaking-time eligibility rule, excluding
+pauses. Short takes remain Not scored. Your attempts prioritizes a green Review
+button and keeps Move to Trash in a per-take actions menu. The review header uses
+the same menu and returns to the presentation with a status message after
+successful deletion. Failure keeps the review and confirmation error visible.
+Preserve the inline dinosaur introduction. Results link to New attempt in the
+same presentation for comparison.

@@ -1117,6 +1117,9 @@ Resources:
         why: issues short-lived Transcribe session URLs for the development recorder
         must: [Require the same Cognito JWT authorizer as other protected routes]
     Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /transcription-streams', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
+  ListDeletedRecordingsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /recordings/trash', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
   ListProjectRecordingsRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /projects/{projectId}/recordings', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
