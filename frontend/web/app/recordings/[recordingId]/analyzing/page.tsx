@@ -105,8 +105,15 @@ function AnalyzingContent() {
         subtitle={failed ? (take.failure_reason ?? "Processing failed.") : removed ? "This recording is unavailable." : processingSubtitle}
       />
 
+      {/* One short announcement per meaningful change, rather than re-reading the
+          whole stage list each time it updates. */}
+      <p className="sr-only" aria-live="polite">{failed
+        ? "Analysis failed. No results are available for this take."
+        : removed ? "Recording unavailable: it was removed."
+        : finished >= 4 ? "Analysis complete. Your results are ready."
+        : `Step ${finished + 1} of ${stages.length}: ${stages[finished].title}.`}</p>
       {!failed && !removed && (
-        <section data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages" aria-live="polite">
+        <section data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages">
           <ol className="min-w-0 flex-1">
             {stages.map((stage, index) => (
               <li key={stage.title} className={`analysis-stage relative flex min-h-[100px] items-start gap-5 border-b border-night-line p-4 last:border-b-0 sm:p-5 ${index === finished && finished < 4 ? "analysis-stage-active" : ""}`} aria-current={index === finished && finished < 4 ? "step" : undefined}>
@@ -138,7 +145,7 @@ function AnalyzingContent() {
         <MascotState
           tone={failed ? "error" : "plain"}
           message={failed ? "This take didn’t make it through." : "This recording is no longer here."}
-          detail={failed ? "Nothing was scored. Record or upload another attempt to try again." : "It was removed, so there is nothing to play or review."}
+          detail={failed ? "No results can be shown for this take. Record or upload another attempt to try again." : "It was removed, so there is nothing to play or review."}
         >
           {failed && <ButtonLink href={`/projects/${take.project_id}/new`}>Try another attempt</ButtonLink>}
         </MascotState>
