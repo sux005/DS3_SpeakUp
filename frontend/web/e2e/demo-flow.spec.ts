@@ -97,7 +97,7 @@ test.describe("fixture-backed presentation navigation", () => {
   test("uploads a local audio file and enters analyzing without an API", async ({ page }) => {
     await startWithCleanDemo(page);
     await page.getByRole("button", { name: "+ New presentation" }).click();
-    await page.getByPlaceholder("We’ll use today’s date if you skip this").fill("Browser upload test");
+    await page.getByPlaceholder("Defaults to today’s date").fill("Browser upload test");
 
     await page.locator('input[type="file"]').setInputFiles({
       name: "practice.wav",

@@ -202,6 +202,63 @@ body {
   background: linear-gradient(180deg, #1b2350 0%, #3a3266 45%, #1a2a24 72%, #11161f 100%);
 }
 
+/* ---- Home scene ----
+   Shade only behind the copy, so the artwork shows through elsewhere. Phones
+   shade the top (the copy sits above the scene); wider screens shade the left. */
+/* The scene layer runs 12rem past the hero and fades out over its last stretch,
+   into whichever page colour is behind it, so the jungle eases into the content
+   instead of stopping at an edge. */
+.hero-scene {
+  mask-image: linear-gradient(180deg, #000 calc(100% - 22rem), rgb(0 0 0 / 0.55) calc(100% - 11rem), transparent 100%);
+}
+.hero-shade {
+  background:
+    linear-gradient(180deg, rgb(14 19 39 / 0.72) 0%, rgb(14 19 39 / 0.38) 38%, rgb(14 19 39 / 0) 58%);
+}
+@media (min-width: 48rem) {
+  .hero-shade {
+    background:
+      linear-gradient(90deg, rgb(14 19 39 / 0.8) 0%, rgb(14 19 39 / 0.55) 34%, rgb(14 19 39 / 0) 58%);
+  }
+}
+/* The second line of the title, in the warm light of the sunset. */
+.hero-accent {
+  color: #ffd56b;
+}
+/* The pixel headline gets a hard navy outline and a solid drop shadow, as pixel
+   game titles do, so busy foliage behind it cannot break up the thin letters.
+   Body text keeps a soft shadow. */
+.hero-copy h1 {
+  letter-spacing: 0.04em;
+  text-shadow:
+    2px 0 0 #0e1327, -2px 0 0 #0e1327, 0 2px 0 #0e1327, 0 -2px 0 #0e1327,
+    2px 2px 0 #0e1327, -2px 2px 0 #0e1327, 2px -2px 0 #0e1327, -2px -2px 0 #0e1327,
+    4px 4px 0 #0e1327,
+    0 0 24px rgb(14 19 39 / 0.6);
+}
+.hero-copy p {
+  text-shadow: 0 1px 2px rgb(14 19 39 / 0.8), 0 0 18px rgb(14 19 39 / 0.55);
+}
+
+/* Fireflies over the scene: tiny warm lights that fade in and out slowly.
+   Under reduced motion they stay as faint still points. */
+.firefly {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #ffd76a;
+  box-shadow: 0 0 6px 2px rgb(255 200 90 / 0.55);
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .firefly { animation: firefly-glow 4.8s ease-in-out infinite; }
+}
+@keyframes firefly-glow {
+  0%, 100% { opacity: 0.1; }
+  45% { opacity: 0.95; }
+  60% { opacity: 0.8; }
+}
+
 /* ---- Walkthrough ----
    The control a coachmark is describing: outlined, still fully usable. */
 [data-tour-active="true"] {
@@ -211,12 +268,19 @@ body {
 }
 /* While a guide panel is docked, anything scrolled into view (a coachmark's
    control, or a control reached with Tab) stays clear of it and of the sticky header. */
+/* Short screens (a landscape phone, or 200% zoom): the tips panel drops the
+   portrait and tightens up, so it leaves room for the control it describes. */
+@media (max-height: 560px) {
+  .coachmark { padding: 0.75rem; }
+  .coachmark .guide-portrait { display: none; }
+}
+
 /* One guide at a time: a recorder's own guide steps back while the tips panel speaks. */
 :root:has(.coachmark) [data-guide-coach] {
   display: none;
 }
 :root:has(.coachmark) {
-  scroll-padding-top: 7rem;
+  scroll-padding-top: var(--coach-top, 7rem);
   scroll-padding-bottom: calc(var(--coach-height, 14rem) + 1.5rem);
 }
 /* The welcome dims the page behind it; the native dialog makes it inert. */
@@ -253,10 +317,15 @@ body {
   box-shadow: 0 0 0 2px var(--surface-outline), inset 0 0 0 2px var(--surface-outline);
   color: var(--color-cream);
 }
-/* The guide's portrait: the mascot on a sage card in a cream frame. */
+/* The guide's portrait: a small window onto the dusk jungle (sunset over the lake
+   and waterfall) in a cream frame. A fade toward the bottom keeps the dinosaur
+   readable in front of it; the navy underneath shows if the image fails. */
 .frame-portrait {
   border: 3px solid var(--color-frame);
-  background: var(--color-sage);
+  background:
+    linear-gradient(180deg, rgb(14 19 39 / 0) 35%, rgb(14 19 39 / 0.6) 100%),
+    url("/scenery/guide-portrait-320.webp") center / cover,
+    var(--color-night);
   box-shadow: 0 0 0 2px var(--surface-outline);
 }
 /* The small label tab on a framed panel ("YOUR GUIDE"). */
@@ -276,8 +345,8 @@ body {
 /* The mascot PNG has a black outline, which disappears on dark backgrounds.
    There it gets a thin cream edge, drawn around the image by the browser.
    The artwork itself is not changed. */
-:root[data-theme="dark"] [data-mascot],
-[data-surface="dark"] [data-mascot] {
+:root[data-theme="dark"] [data-mascot]:not([data-mascot="pixel-neutral"]),
+[data-surface="dark"] [data-mascot]:not([data-mascot="pixel-neutral"]) {
   filter:
     drop-shadow(1px 0 0 var(--color-cream))
     drop-shadow(-1px 0 0 var(--color-cream))
@@ -377,9 +446,13 @@ label:has(input.sr-only:focus-visible) {
   transform: scale(0.97);
 }
 
-/* Buttons: a bold outline and a flat shadow that the press pushes into. */
+/* Buttons: game-style blocks. A bold outline, a light edge along the top, a
+   darker bevel along the bottom, and a flat shadow that the press pushes into. */
 .btn {
-  box-shadow: 0 3px 0 var(--color-outline);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    inset 0 -4px 0 rgb(23 18 42 / 0.22),
+    0 3px 0 var(--color-outline);
   transition: transform var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out),
     filter var(--duration-press) ease;
 }
@@ -391,13 +464,18 @@ label:has(input.sr-only:focus-visible) {
   .btn:hover:not(:disabled) {
     filter: brightness(1.06);
     transform: translateY(-2px);
-    box-shadow: 0 5px 0 var(--color-outline);
+    box-shadow:
+      inset 0 2px 0 rgb(255 255 255 / 0.35),
+      inset 0 -4px 0 rgb(23 18 42 / 0.22),
+      0 5px 0 var(--color-outline);
   }
 }
 .btn:active:not(:disabled),
 .btn:hover:active:not(:disabled) {
   transform: translateY(2px) scale(0.98);
-  box-shadow: 0 1px 0 var(--color-outline);
+  box-shadow:
+    inset 0 2px 0 rgb(23 18 42 / 0.15),
+    0 1px 0 var(--color-outline);
 }
 
 /* Current transcript sentence: a colour change, not movement. */
@@ -431,6 +509,15 @@ label:has(input.sr-only:focus-visible) {
   transition: transform var(--duration-ui) var(--ease-out);
 }
 
+/* The guide arriving in the scene: a slower fade and rise than small popups. */
+.scene-guide {
+  transition: opacity 320ms var(--ease-out), translate 320ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
 /* Elements that appear on demand fade and rise a few pixels. */
 .appear {
   transition: opacity 150ms var(--ease-out), translate 150ms var(--ease-out);
@@ -453,7 +540,10 @@ label:has(input.sr-only:focus-visible) {
     transform: none;
   }
   .btn:hover:not(:disabled) {
-    box-shadow: 0 3px 0 var(--color-outline);
+    box-shadow:
+      inset 0 2px 0 rgb(255 255 255 / 0.35),
+      inset 0 -4px 0 rgb(23 18 42 / 0.22),
+      0 3px 0 var(--color-outline);
   }
   .rubric-panel {
     transition: opacity var(--duration-ui) ease;
@@ -461,7 +551,8 @@ label:has(input.sr-only:focus-visible) {
   .rubric-chevron {
     transition: none;
   }
-  .appear {
+  .appear,
+  .scene-guide {
     transition: opacity 150ms ease;
     @starting-style {
       translate: none;

@@ -8,9 +8,10 @@ import { Button, ButtonLink } from "@/components/Button";
 import { HomeSkeleton } from "@/components/LoadingSkeleton";
 import { LoadFailed } from "@/components/LoadFailed";
 import { DuskScene } from "@/components/DuskScene";
+import { HelpMenu } from "@/components/HelpMenu";
 import { MascotCoach } from "@/components/MascotCoach";
 import { guideLine } from "@/lib/recorder-bubble";
-import { Coachmarks, ContextTips, RECORDER_TIPS, WelcomeDialog, type CoachStep, type GuideMessage } from "@/components/Walkthrough";
+import { Coachmarks, ContextTips, RECORDER_TIPS, SceneGuide, type CoachStep, type GuideMessage } from "@/components/Walkthrough";
 import { finishWelcome, rememberReturning, replayWalkthrough, skipWelcome, useTour } from "@/lib/tour";
 import { RecorderUploader, type RecorderError, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAuth, useRequireSignIn } from "@/lib/auth";
@@ -42,12 +43,16 @@ function latestAttempt(take: Take) {
 // asks for the microphone or creates anything.
 const WELCOME: GuideMessage[] = [
   {
-    title: "Hi! I’m your practice guide.",
-    body: "SpeakUp helps you rehearse a presentation out loud. Record or upload a talk, and you get a transcript plus your pace, filler words and pauses.",
+    title: "Hey! Ready to practice together?",
+    body: "Record a talk or upload one, and I’ll help you look at your pace, filler words and pauses, one step at a time.",
   },
   {
     title: "How a practice goes",
-    body: "Record, listen back, then submit. A minute or two later you can replay every filler and pause, and try again. I won’t start anything for you.",
+    body: "Record, listen back, then submit. A minute or two later you can replay every filler and pause, and try again.",
+  },
+  {
+    title: "Where to start",
+    body: "Try the 2-minute warm-up for a first score, or start a presentation with your own talk. I won’t start anything for you.",
   },
 ];
 
@@ -68,11 +73,23 @@ const HOME_STEPS: CoachStep[] = [
     body: "Everything you record is kept under My presentations, with each attempt and its results.",
   },
   {
-    target: "how-it-works",
-    title: "Want the details?",
-    body: "How it works walks through each step, and the Rubric explains every score. When you open a recorder or your first results, I’ll point out what’s there.",
+    target: "help",
+    title: "Help is here",
+    body: "Open Help for a written guide to each step, or to see this walkthrough again. The Rubric explains every score. When you open a recorder or your first results, I’ll point out what’s there.",
   },
 ];
+
+// A few fireflies over the artwork's own: soft, slow twinkles that stop under reduced motion.
+const FIREFLIES = [[8, 62, 0], [17, 38, 1.4], [29, 74, 2.6], [44, 55, 0.7], [58, 68, 3.1], [66, 41, 1.9], [74, 77, 0.3], [83, 52, 2.2], [91, 66, 1.1], [36, 30, 3.6]];
+function Fireflies() {
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      {FIREFLIES.map(([left, top, delay]) => (
+        <span key={`${left}-${top}`} className="firefly" style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${delay}s` }} />
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const router = useRouter();
@@ -186,44 +203,57 @@ export default function Home() {
   // A first visit with nothing to list or explain below the hero skips the empty band.
   const nothingBelowHero = quietEmpty && !creating && !exampleProject && !scored && !error && live;
 
-  // The welcome opens for a first visit (or a replay), never over an open recorder,
-  // a take in progress or the sign-in window.
+  // The welcome appears in the scene for a first visit (or a replay), never over an
+  // open recorder, a take in progress or the sign-in window.
   const showWelcome = tour?.welcome === "pending" && (firstVisit || replaying) && !creating && recorderStatus === "idle" && !signInOpen && !coaching;
+  // The landing is the full scene for newcomers; returning visitors get a compact band.
+  // A replay keeps the hero's size, so the guide arrives without the page jumping.
+  const immersive = firstVisit;
 
   return (
-    <main className="flex w-full flex-col">
+    <main className="relative isolate flex w-full flex-col">
       {/* The dusk jungle runs edge to edge. It is taller on a first visit and steps
           back once there are presentations. */}
-      <section aria-labelledby="home-heading" data-surface="dark" className="relative isolate w-full overflow-hidden border-b-2 border-outline bg-night">
-        <DuskScene eager className="-z-20" position="50% 40%" />
-        {/* A navy wash behind the text keeps it readable across every crop of the artwork. */}
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-night/85 via-night/25 to-night/85 md:bg-linear-to-r md:from-night/90 md:via-night/50 md:to-night/0" />
-        <div className={`${pageColumn} flex flex-col gap-8 ${firstVisit ? "pt-12 pb-14 md:pt-24 md:pb-28" : "pt-6 pb-6 md:pt-14 md:pb-14"}`}>
-          <div className="flex max-w-xl flex-col items-start gap-4">
-            <h1 id="home-heading" ref={headingRef} tabIndex={-1} className={`outline-none font-pixel leading-[1.05] font-bold text-cream ${firstVisit ? "text-[2.6rem] md:text-6xl" : "text-[2rem] md:text-5xl"}`}>Practice your next presentation</h1>
+      {/* The hero is not its own stacking layer, so the open Help menu (z-30) stays above
+          the content below, and the scene (negative z) runs on behind that content. */}
+      <section aria-labelledby="home-heading" data-surface="dark" className="home-hero relative w-full">
+        {/* The scene continues past the hero, behind the first content, and fades
+            into the page instead of ending at an edge. */}
+        <div aria-hidden="true" className="hero-scene pointer-events-none absolute inset-x-0 top-0 -z-10 h-[calc(100%+12rem)]">
+          <DuskScene eager position="58% 45%" />
+          <Fireflies />
+          {/* Contrast only where the text sits: a soft navy shade behind the copy
+              (top on phones, left on wider screens), so the sunset, mountains,
+              waterfall and foreground stay visible. */}
+          <div className="hero-shade absolute inset-0" />
+        </div>
+        <div className={`${pageColumn} flex flex-col gap-10 ${immersive ? "min-h-[calc(100svh-4.5rem)] justify-between pt-12 pb-10 md:pt-20 md:pb-12 [@media(max-height:640px)]:pt-6 [@media(max-height:640px)]:pb-6 [@media(max-height:640px)]:gap-6" : "pt-6 pb-8 md:pt-14 md:pb-16"}`}>
+          <div className="hero-copy flex max-w-4xl flex-col items-start gap-4">
+            <p className="frame-tab">SpeakUp <span aria-hidden="true">·</span> Your practice adventure</p>
+            <h1 id="home-heading" ref={headingRef} tabIndex={-1} className={`outline-none font-pixel leading-[1.05] font-bold text-cream uppercase text-[2.1rem] sm:text-[2.4rem] md:text-[3.5rem] lg:text-[4.25rem] [@media(max-height:640px)]:text-[2.4rem]`}>Practice your <span className="hero-accent block">next presentation</span></h1>
             {/* Returning visitors on phones go straight to their presentations below. */}
-            <p className={`text-[17px] text-cream/90 md:block md:text-lg ${firstVisit ? "" : "hidden"}`}>
-              Record or upload a talk. SpeakUp gives you a transcript and measures your pace, filler words and pauses, with every moment ready to replay.
+            <p className={`max-w-lg text-[17px] ${showWelcome ? "[@media(max-height:640px)]:hidden" : ""} text-cream/90 md:block md:text-lg ${firstVisit ? "" : "hidden"}`}>
+              Record or upload a talk. SpeakUp gives you a transcript, measures your pace, filler words and pauses, and coaches you on what to work on next, with every moment ready to replay.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               {firstVisit && <ButtonLink href="/practice" data-tour="start-practice">Try a 2-minute practice speech</ButtonLink>}
-              <Button ref={newPresentationButtonRef} data-tour="new-presentation" variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => creating ? cancelCreating() : requireSignIn(() => setCreating(true))}>
+              <Button ref={newPresentationButtonRef} data-tour="new-presentation" variant={firstVisit || recent ? "secondary" : "primary"} disabled={!ready} aria-expanded={creating} aria-controls="new-presentation" onClick={() => {
+                // Starting a presentation ends a replayed welcome, so it never comes back and takes focus.
+                setReplaying(false);
+                if (creating) cancelCreating();
+                else requireSignIn(() => setCreating(true));
+              }}>
                 {creating ? "Cancel" : "+ New presentation"}
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice" data-tour="start-practice">2-minute practice</ButtonLink>}
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 text-[15px] font-semibold">
-              <Link href="/how-it-works" data-tour="how-it-works" className="nav-link gap-1.5 text-cream underline-offset-4">How it works <span aria-hidden="true">→</span></Link>
-              {tour !== null && !showWelcome && !coaching && !creating && (
-                <button type="button" onClick={replay} className="nav-link cursor-pointer text-cream/85 underline-offset-4">
-                  Replay walkthrough
-                </button>
-              )}
+            <div className="text-[15px]">
+              <HelpMenu onShowAround={replay} canShowAround={tour !== null && !showWelcome && !coaching && !creating} />
             </div>
           </div>
+          {showWelcome && <SceneGuide messages={WELCOME} onStart={startCoaching} onSkip={skip} focusOnOpen={replaying} />}
         </div>
       </section>
-      {showWelcome && <WelcomeDialog messages={WELCOME} onStart={startCoaching} onSkip={skip} />}
       {coaching && <Coachmarks steps={HOME_STEPS} onDone={endCoaching} label="Walkthrough" />}
       <ContextTips area="recorder" steps={RECORDER_TIPS} ready={creating && recorderStatus === "idle" && !signInOpen && !coaching && !showWelcome} />
 
@@ -247,7 +277,7 @@ export default function Home() {
             <label className="flex max-w-xl flex-col gap-2 font-semibold text-cream">
               Presentation title (optional)
               <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)}
-                className="rounded-md border-2 border-outline bg-cream p-3 text-base font-normal text-night placeholder:text-night/70" placeholder="We’ll use today’s date if you skip this" />
+                className="rounded-md border-2 border-outline bg-cream p-3 text-base font-normal text-night placeholder:text-night/70" placeholder="Defaults to today’s date" />
             </label>
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}

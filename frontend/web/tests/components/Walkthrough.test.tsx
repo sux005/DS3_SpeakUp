@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Coachmarks, ContextTips, RECORDER_TIPS, WelcomeDialog, type CoachStep } from "@/components/Walkthrough";
+import { Coachmarks, ContextTips, RECORDER_TIPS, SceneGuide, type CoachStep } from "@/components/Walkthrough";
 import { finishWelcome } from "@/lib/tour";
 
 function motion(reduce: boolean) {
@@ -20,51 +20,66 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("WelcomeDialog", () => {
+describe("SceneGuide", () => {
+  const guide = () => screen.getByRole("region", { name: "Welcome from your guide" });
+
   it("reveals text gradually, finishes it on the first activation, and only advances on the next", () => {
     vi.useFakeTimers();
     motion(false);
     const onStart = vi.fn();
-    render(<WelcomeDialog messages={messages} onStart={onStart} onSkip={vi.fn()} />);
-    const dialog = screen.getByRole("dialog", { name: "First" });
-    expect(body(dialog)).toBe("");
+    render(<SceneGuide messages={messages} onStart={onStart} onSkip={vi.fn()} />);
+    const root = guide();
+    expect(within(root).getByRole("heading", { name: "First" })).toBeTruthy();
+    expect(body(root)).toBe("");
     act(() => vi.advanceTimersByTime(22 * 5));
-    expect(body(dialog)).toBe("First");
+    expect(body(root)).toBe("First");
     // Screen readers get the whole message straight away, in a polite live region.
-    expect(dialog.querySelector('[aria-live="polite"]')!.textContent).toBe("First body text.");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(body(dialog)).toBe("First body text.");
-    expect(within(dialog).getByText("1 of 2")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(within(dialog).getByText("2 of 2")).toBeTruthy();
+    expect(root.querySelector('[aria-live="polite"]')!.textContent).toBe("First body text.");
+    fireEvent.click(within(root).getByRole("button", { name: "Next" }));
+    expect(body(root)).toBe("First body text.");
+    expect(within(root).getByText("1 of 2")).toBeTruthy();
+    fireEvent.click(within(root).getByRole("button", { name: "Next" }));
+    expect(within(root).getByText("2 of 2")).toBeTruthy();
     // Nothing advances on its own.
     act(() => vi.advanceTimersByTime(60_000));
-    expect(within(dialog).getByText("2 of 2")).toBeTruthy();
+    expect(within(root).getByText("2 of 2")).toBeTruthy();
     expect(onStart).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Show me around" }));
+    fireEvent.click(within(root).getByRole("button", { name: "Show me around" }));
     expect(onStart).toHaveBeenCalledOnce();
   });
 
   it("finishes the message when the text itself is clicked", () => {
     vi.useFakeTimers();
     motion(false);
-    render(<WelcomeDialog messages={messages} onStart={vi.fn()} onSkip={vi.fn()} />);
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(dialog.querySelector('[data-guide-body].cursor-pointer')!);
-    expect(body(dialog)).toBe("First body text.");
+    render(<SceneGuide messages={messages} onStart={vi.fn()} onSkip={vi.fn()} />);
+    fireEvent.click(guide().querySelector('[data-guide-body].cursor-pointer')!);
+    expect(body(guide())).toBe("First body text.");
   });
 
-  it("shows text at once with reduced motion, and skips on Escape or Skip", () => {
+  it("is part of the page, not a modal, and never takes focus on a first visit", () => {
+    motion(true);
+    render(<><button type="button">Elsewhere</button><SceneGuide messages={messages} onStart={vi.fn()} onSkip={vi.fn()} /></>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("focuses its message when replayed", () => {
+    motion(true);
+    render(<SceneGuide messages={messages} onStart={vi.fn()} onSkip={vi.fn()} focusOnOpen />);
+    expect(document.activeElement).toBe(within(guide()).getByRole("heading", { name: "First" }));
+  });
+
+  it("shows text at once with reduced motion, and skips on Escape, Skip intro or Got it", () => {
     motion(true);
     const onSkip = vi.fn();
-    render(<WelcomeDialog messages={messages} onStart={vi.fn()} onSkip={onSkip} />);
-    const dialog = screen.getByRole("dialog");
-    expect(body(dialog)).toBe("First body text.");
-    const cancel = new Event("cancel", { cancelable: true });
-    fireEvent(dialog, cancel);
-    expect(cancel.defaultPrevented).toBe(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Skip walkthrough" }));
-    expect(onSkip).toHaveBeenCalledTimes(2);
+    render(<SceneGuide messages={messages} onStart={vi.fn()} onSkip={onSkip} />);
+    const root = guide();
+    expect(body(root)).toBe("First body text.");
+    fireEvent.keyDown(within(root).getByRole("button", { name: "Next" }), { key: "Escape" });
+    fireEvent.click(within(root).getByRole("button", { name: "Skip intro" }));
+    fireEvent.click(within(root).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(root).getByRole("button", { name: "Got it" }));
+    expect(onSkip).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -81,13 +96,16 @@ describe("Coachmarks", () => {
     render(<><button data-tour="one">One control</button><button data-tour="two">Two control</button><Coachmarks steps={steps} onDone={onDone} /></>);
     const panel = await screen.findByRole("region", { name: "Guide tips" });
     expect(within(panel).getByText("1 of 2")).toBeTruthy();
-    expect(screen.getByText("One control").getAttribute("data-tour-active")).toBe("true");
-    expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "One" }));
+    await waitFor(() => expect(screen.getByText("One control").getAttribute("data-tour-active")).toBe("true"));
+    await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "One" })));
     fireEvent.click(within(panel).getByRole("button", { name: "Next" }));
     expect(screen.getByText("Two control").getAttribute("data-tour-active")).toBe("true");
     expect(screen.getByText("One control").hasAttribute("data-tour-active")).toBe(false);
-    fireEvent.click(within(panel).getByRole("button", { name: "Back" }));
-    expect(within(panel).getByRole("heading", { name: "One" })).toBeTruthy();
+    const back = within(panel).getByRole("button", { name: "Back" });
+    back.focus();
+    fireEvent.click(back);
+    // Back is gone on the first step, so focus moves to the panel's title instead of the page.
+    await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole("heading", { name: "One" })));
     fireEvent.keyDown(panel, { key: "Escape" });
     expect(onDone).toHaveBeenCalledWith("skipped");
   });

@@ -32,7 +32,7 @@ async function cleanHome(page: Page) {
 
 async function uploadHome(page: Page, title?: string) {
   await page.getByRole("button", { name: "+ New presentation" }).click();
-  if (title) await page.getByPlaceholder("We’ll use today’s date if you skip this").fill(title);
+  if (title) await page.getByPlaceholder("Defaults to today’s date").fill(title);
   await page.locator('input[type="file"]').setInputFiles({
     name: "browser-take.wav",
     mimeType: "audio/wav",
@@ -150,6 +150,22 @@ test.describe("responsive route smoke", () => {
     await expect(page.getByRole("button", { name: "+ New presentation" })).toBeVisible();
     const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(horizontalOverflow).toBe(false);
+  });
+
+  test("opens Help above the page content and starts the walkthrough from it", async ({ page }) => {
+    await cleanHome(page);
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: "Help" }).click();
+      // A covered item fails Playwright's click check, which is the regression this guards.
+      await expect(page.getByRole("link", { name: /How SpeakUp works/ })).toBeVisible();
+      await page.getByRole("button", { name: /Show me around/ }).click();
+      const guide = page.getByRole("region", { name: "Welcome from your guide" });
+      await expect(guide).toBeVisible();
+      await expect(guide.getByRole("heading", { name: "Hey! Ready to practice together?" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(guide).toHaveCount(0);
+    }
   });
 
   test("respects reduced motion and keeps controls keyboard reachable", async ({ page }) => {
