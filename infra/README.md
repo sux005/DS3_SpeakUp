@@ -370,13 +370,15 @@ Step Functions logs errors without execution payloads, so transcripts are not co
 into workflow logs. Deleted S3 object versions expire after 30 days; abandoned
 multipart uploads are removed after 7 days.
 
-## Transcribe account access
+## Transcribe deployment status
 
-At the last development-account check, the AWS project plan prevented Amazon
-Transcribe calls. The workflow, Lambda permission, and S3 paths are configured
-in this repository, but that account restriction was not rechecked during local
-documentation work. Verify Transcribe access and rerun the live workflow smoke
-test before processing recordings in a deployed environment.
+The hosted demo uses Amazon Transcribe batch for submitted recordings. The
+[design doc](../docs/DesignDoc.md#goals) records the November 29, 2026 deployment
+of processor analysis 5.0.0. A fresh signed-in recording through the hosted
+workflow is still pending verification for that version.
+
+The hosted demo uses browser speech recognition for live text where available.
+AWS Transcribe streaming is disabled on the hosted demo.
 
 ## Validation
 
@@ -392,10 +394,14 @@ After deployment, run the opt-in API checkpoints with `SPEAKUP_LIVE_API=1`,
 synthetic WAV, confirms its size and checksum, lists the recording, and downloads
 the original. The separate `SPEAKUP_LIVE_E2E=1` workflow test needs
 `SPEAKUP_E2E_WAV_PATH` with non-private speech and working Transcribe access.
+The `SPEAKUP_LIVE_TWO_USER_E2E=1` test in the same file uses two QA accounts and
+distinct speech clips to check automatic processing, owner playback, and
+cross-owner denial. Verify signed-URL expiry, deletion, and version purge
+separately with disposable QA recordings.
 
 CloudFormation service validation also runs when the stack change set is created.
-`cfn-guard` remains a recommended CI addition; until it is installed, local
-security/compliance policy evaluation is not claimed.
+CloudFormation Guard policy evaluation requires a rules file. This repository
+does not currently provide one.
 
 ### Development security check (2026-11-20)
 
@@ -437,8 +443,9 @@ No AWS result was refreshed: `aws sts get-caller-identity --profile speakup
 --region us-east-2` returned `Your session has expired. Please reauthenticate
 using 'aws login'`, before the read-only CloudFormation, S3, IAM, API Gateway,
 and CloudWatch inspections could start.
-The 2026-11-20 deployed findings above therefore remain the latest deployed
-evidence; they were not revalidated by this follow-up.
+This follow-up did not refresh the 2026-11-20 findings. See the
+[November 29 security review](../docs/DesignDoc.md#security-review-november-29-2026)
+for later read-only observations and the checks still pending.
 
 ### Remaining security checks
 
@@ -453,8 +460,9 @@ evidence; they were not revalidated by this follow-up.
   successful authenticated checkpoint.
 - Run authenticated two-user checks for cross-owner reads, signed upload and
   download boundaries, URL expiry, deletion, and permanent version purge.
-- Verify Transcribe account access and run the deployed workflow smoke test only
-  with non-private audio after the account restriction is cleared.
+- Run the hosted workflow smoke test with a new, non-private speech recording.
+  Verify that it reaches a completed review with timed transcript, scores, and
+  playable audio.
 - Add production-specific evidence after a `speakup-prod` deployment exists;
   current findings are development-account evidence only.
 
