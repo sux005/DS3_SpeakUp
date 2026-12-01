@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 import threading
 import types
-from unittest.mock import patch
 
 import pytest
 
