@@ -214,6 +214,10 @@ export function RecorderUploader({
   const transcriptionEnabledRef = useRef(false);
   const countdownTimerRef = useRef<number | null>(null);
   const pendingRef = useRef(false);
+  // Each microphone request gets a number; cancelling bumps it, so a late answer is ignored.
+  const openAttemptRef = useRef(0);
+  // True once the microphone has been opening long enough that the permission prompt may be waiting.
+  const [slowMicrophone, setSlowMicrophone] = useState(false);
   const mountedRef = useRef(true);
   const confirmationDialogRef = useRef<HTMLDialogElement>(null);
 
@@ -581,7 +585,7 @@ export function RecorderUploader({
   }
 
   async function startRecording() {
-    // The record button is disabled while the microphone opens, which would drop focus.
+    // The record button turns into Cancel while the microphone opens; focus stays on it.
     if (document.activeElement === recordButtonRef.current) pendingFocusRef.current = "record";
     if (pendingRef.current || recording) return;
     setError(null);
@@ -591,11 +595,13 @@ export function RecorderUploader({
     }
     pendingRef.current = true;
     setPreparing(true);
+    const attempt = ++openAttemptRef.current;
     let microphoneReady = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       microphoneReady = true;
-      if (!mountedRef.current) {
+      // Cancelled while the browser was asking, or the recorder went away: release the microphone.
+      if (attempt !== openAttemptRef.current || !mountedRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -667,6 +673,7 @@ export function RecorderUploader({
       };
       tick(3);
     } catch (error) {
+      if (attempt !== openAttemptRef.current) return;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       recorderRef.current = null;
@@ -679,6 +686,24 @@ export function RecorderUploader({
         ? recordingStartMessage(error, allowUpload)
         : `Microphone access was unavailable. Check the browser permission${allowUpload ? " or upload a file instead" : " and try again"}.`);
     }
+  }
+
+  // After a few seconds of opening, the browser's permission prompt is probably waiting.
+  useEffect(() => {
+    if (!preparing) return;
+    const timer = window.setTimeout(() => setSlowMicrophone(true), 4000);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowMicrophone(false);
+    };
+  }, [preparing]);
+
+  // Backs out of a microphone request the person hasn't answered (or wants to abandon).
+  function cancelOpening() {
+    openAttemptRef.current += 1;
+    pendingRef.current = false;
+    setPreparing(false);
+    pendingFocusRef.current = "record";
   }
 
   function stopRecording() {
@@ -912,7 +937,7 @@ export function RecorderUploader({
   const showLivePanels = Boolean(recording || finalTranscript || interimTranscript || transcriptNotice);
   const statusText = recording
     ? `${paused ? "PAUSED" : "RECORDING"} ${formatDuration(elapsed)} / ${formatDuration(maxAudioDurationSeconds)}`
-    : preparing ? "OPENING MICROPHONE"
+    : preparing ? (slowMicrophone ? "WAITING FOR MICROPHONE PERMISSION · Check your browser’s prompt, or Cancel" : "OPENING MICROPHONE")
     : recordedAudio ? `RECORDED · ${formatDuration(elapsed)}`
     : selected ? `SELECTED · ${filename}${fileSeconds !== null ? ` · ${formatDuration(fileSeconds)}` : ""}`
     : live ? "READY TO RECORD · Nothing uploads until you submit" : "DEMO ONLY · Nothing is sent to AWS";
@@ -963,8 +988,10 @@ export function RecorderUploader({
           these move below the preview as secondary actions. */}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
-          <button ref={recordButtonRef} type="button" data-tour="record" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
-            {preparing ? "Opening microphone…" : recording ? <><Icon name="stop" />Stop recording</> : countdown !== null ? "Cancel countdown" : <><Icon name="record" />Record audio</>}
+          {/* While the microphone opens this same button becomes Cancel, so it keeps focus
+              and offers a way out if the browser's permission prompt goes unanswered. */}
+          <button ref={recordButtonRef} type="button" data-tour="record" className={`${buttonClass("accent")}`} disabled={submitting || disabled} onClick={preparing ? cancelOpening : recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
+            {preparing ? "Cancel microphone" : recording ? <><Icon name="stop" />Stop recording</> : countdown !== null ? "Cancel countdown" : <><Icon name="record" />Record audio</>}
           </button>
           {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? <><Icon name="play" />Resume recording</> : <><Icon name="pause" />Pause recording</>}</button>}
         </div>

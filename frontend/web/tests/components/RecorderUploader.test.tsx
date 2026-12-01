@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecorderUploader } from "@/components/RecorderUploader";
 
@@ -152,6 +152,40 @@ describe("RecorderUploader", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Microphone access was unavailable"));
     expect(screen.getByRole("alert").textContent).toContain("upload a file");
+  });
+
+  it("turns Record into Cancel while the microphone opens, keeps focus, and releases a late microphone", async () => {
+    let grant: (stream: MediaStream) => void = () => {};
+    const stop = vi.fn();
+    const getUserMedia = vi.fn(() => new Promise<MediaStream>((resolve) => { grant = resolve; }));
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    const record = screen.getByRole("button", { name: "Record audio" });
+    record.focus();
+    fireEvent.click(record);
+    const cancel = await screen.findByRole("button", { name: "Cancel microphone" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
+    expect(await screen.findByRole("button", { name: "Record audio" })).toBeTruthy();
+    // The browser answers after the person gave up: the microphone is released, not recorded.
+    await act(async () => grant({ getTracks: () => [{ stop }] } as unknown as MediaStream));
+    expect(stop).toHaveBeenCalled();
+    expect(screen.queryByText(/RECORDING/)).toBeNull();
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("points to the browser's permission prompt when the microphone takes a while", async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: vi.fn(() => new Promise<MediaStream>(() => {})) } });
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: vi.fn() });
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByText("OPENING MICROPHONE")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4000));
+    expect(screen.getByText(/WAITING FOR MICROPHONE PERMISSION/)).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it("does not suggest uploading where there is no upload control", async () => {
