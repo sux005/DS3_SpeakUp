@@ -47,18 +47,45 @@ function useReveal(text: string) {
 }
 
 /**
+ * Text for a polite live region that is already on the page when it appears.
+ * Many screen readers ignore text that is present when a live region is added,
+ * so the first message is filled in just after mounting; later changes are
+ * announced as they happen.
+ */
+function useAnnouncement(text: string) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 150);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return ready ? text : "";
+}
+
+/**
+ * A held Enter or Space repeats its keydown, and a button that changes under
+ * the key (Next becoming "Show me around") would take the repeat as a second
+ * activation. Only fresh presses count.
+ */
+function ignoreHeldKey(event: KeyboardEvent) {
+  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+}
+
+/**
  * The guide speaking: its framed portrait (a gentle bob while words appear,
  * still under reduced motion), the message title and body, and a live region
  * that gives screen readers each whole message instead of letter-by-letter text.
  */
-function GuideSpeech({ message, titleId, revealing, shown, onActivateText, compact = false }: {
+function GuideSpeech({ message, titleId, revealing, shown, onActivateText, compact = false, announceTitle = true }: {
   message: GuideMessage;
   titleId: string;
   revealing: boolean;
   shown: number;
   onActivateText: () => void;
   compact?: boolean;
+  /** False when focus is on the title already, so it is not read twice. */
+  announceTitle?: boolean;
 }) {
+  const announcement = useAnnouncement(announceTitle ? `${message.title}. ${message.body}` : message.body);
   return (
     <div className="flex items-start gap-4">
       <span aria-hidden="true" className={`guide-portrait frame-portrait shrink-0 p-1.5 ${compact ? "w-16" : "w-24 sm:w-28"} ${revealing ? "guide-talking" : ""}`}>
@@ -81,7 +108,7 @@ function GuideSpeech({ message, titleId, revealing, shown, onActivateText, compa
             {message.body.slice(0, shown)}
           </p>
         </div>
-        <p aria-live="polite" className="sr-only">{message.body}</p>
+        <p aria-live="polite" className="sr-only">{announcement}</p>
       </div>
     </div>
   );
@@ -108,6 +135,8 @@ export function SceneGuide({ messages, onStart, onSkip, focusOnOpen = false }: {
   const message = messages[index];
   const last = index === messages.length - 1;
   const { shown, revealing, finish } = useReveal(message.body);
+  // A replay focuses the title, so its first announcement is the body alone.
+  const announcement = useAnnouncement(focusOnOpen && index === 0 ? message.body : `${message.title}. ${message.body}`);
 
   useEffect(() => {
     if (!focusOnOpen) return;
@@ -126,6 +155,7 @@ export function SceneGuide({ messages, onStart, onSkip, focusOnOpen = false }: {
     <section
       aria-label="Welcome from your guide"
       onKeyDown={(event) => {
+        ignoreHeldKey(event);
         if (event.key === "Escape") {
           event.preventDefault();
           onSkip();
@@ -152,7 +182,7 @@ export function SceneGuide({ messages, onStart, onSkip, focusOnOpen = false }: {
             </p>
           </div>
         </div>
-        <p aria-live="polite" className="sr-only">{message.body}</p>
+        <p aria-live="polite" className="sr-only">{announcement}</p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <p className="text-sm text-cream/80">{index + 1} of {messages.length}</p>
           <div className="flex flex-wrap items-center gap-2">
@@ -288,6 +318,7 @@ export function Coachmarks({ steps, onDone, focusOnStart = true, label = "Guide 
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    ignoreHeldKey(event);
     if (event.key === "Escape") {
       event.preventDefault();
       onDone("skipped");
@@ -298,13 +329,12 @@ export function Coachmarks({ steps, onDone, focusOnStart = true, label = "Guide 
     <section
       ref={panelRef}
       aria-label={label}
-      aria-describedby={titleId}
       data-surface="dark"
       onKeyDown={onKeyDown}
       style={anchor ? { top: anchor.top, left: anchor.left, right: "auto", bottom: "auto" } : undefined}
       className={`coachmark frame-panel fixed inset-x-3 bottom-3 z-[90] rounded-md p-4 sm:inset-x-auto sm:bottom-5 sm:w-[26rem] sm:p-5 ${side === "left" ? "sm:left-5" : "sm:right-5"}`}
     >
-      <GuideSpeech compact message={step} titleId={titleId} revealing={revealing} shown={shown} onActivateText={finish} />
+      <GuideSpeech compact message={step} titleId={titleId} revealing={revealing} shown={shown} onActivateText={finish} announceTitle={!(focusOnStart && index === 0)} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-cream/80">{index + 1} of {available.length}</p>
         <div className="flex flex-wrap items-center gap-1">

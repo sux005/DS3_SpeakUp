@@ -33,8 +33,12 @@ describe("SceneGuide", () => {
     expect(body(root)).toBe("");
     act(() => vi.advanceTimersByTime(22 * 5));
     expect(body(root)).toBe("First");
-    // Screen readers get the whole message straight away, in a polite live region.
-    expect(root.querySelector('[aria-live="polite"]')!.textContent).toBe("First body text.");
+    // Screen readers get the whole message, title first, in a polite live region that
+    // is filled just after it appears (text present on insertion is often not read).
+    const live = root.querySelector('[aria-live="polite"]')!;
+    expect(live.textContent).toBe("");
+    act(() => vi.advanceTimersByTime(60));
+    expect(live.textContent).toBe("First. First body text.");
     fireEvent.click(within(root).getByRole("button", { name: "Next" }));
     expect(body(root)).toBe("First body text.");
     expect(within(root).getByText("1 of 2")).toBeTruthy();
@@ -63,10 +67,26 @@ describe("SceneGuide", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("focuses its message when replayed", () => {
+  it("focuses its message when replayed, and announces only the body so the title is not read twice", async () => {
     motion(true);
     render(<SceneGuide messages={messages} onStart={vi.fn()} onSkip={vi.fn()} focusOnOpen />);
     expect(document.activeElement).toBe(within(guide()).getByRole("heading", { name: "First" }));
+    await waitFor(() => expect(guide().querySelector('[aria-live="polite"]')!.textContent).toBe("First body text."));
+    fireEvent.click(within(guide()).getByRole("button", { name: "Next" }));
+    // Focus stays on Next, so a later message brings its title along.
+    expect(guide().querySelector('[aria-live="polite"]')!.textContent).toBe("Second. Second body.");
+  });
+
+  it("ignores a held key repeating, so one long press cannot finish and then start the tour", () => {
+    motion(true);
+    render(<SceneGuide messages={messages} onStart={vi.fn()} onSkip={vi.fn()} />);
+    const next = within(guide()).getByRole("button", { name: "Next" });
+    const repeated = new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true });
+    next.dispatchEvent(repeated);
+    expect(repeated.defaultPrevented).toBe(true);
+    const fresh = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    next.dispatchEvent(fresh);
+    expect(fresh.defaultPrevented).toBe(false);
   });
 
   it("shows text at once with reduced motion, and skips on Escape, Skip intro or Got it", () => {
