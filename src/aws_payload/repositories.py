@@ -594,6 +594,29 @@ class RecordingRepository:
             raise RecordNotFoundError("recording not found")
         return item
 
+    def list_deleted(
+        self, user_id: str, *, limit: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
+    ) -> RepositoryPage[dict[str, Any]]:
+        """Query one owner's base partition, bounded per page, including pending purges."""
+        scope = f"trash:{user_id}"
+        params = {
+            "KeyConditionExpression": Key("user_id").eq(user_id),
+            "FilterExpression": Attr("status").is_in(["DELETED", "PURGE_PENDING"]),
+            "Limit": _page_size(limit),
+            "ConsistentRead": True,
+        }
+        start = _decode_cursor(cursor, scope)
+        if start and (start.get("user_id") != user_id or set(start) != {"user_id", "recording_id"}):
+            raise InvalidCursorError("pagination cursor belongs to another owner")
+        if start:
+            params["ExclusiveStartKey"] = start
+        result = self._recordings.query(**params)
+        return RepositoryPage(
+            tuple(_normalise_recording(item) for item in result.get("Items", [])),
+            _encode_cursor(scope, result["LastEvaluatedKey"]) if result.get("LastEvaluatedKey") else None,
+        )
+
     def list_for_project(
         self,
         user_id: str,

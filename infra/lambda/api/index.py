@@ -310,6 +310,14 @@ def _recording_body(recording: Recording) -> dict[str, Any]:
     return body
 
 
+def _deleted_recording_body(item: Mapping[str, Any]) -> dict[str, Any]:
+    body = _recording_body(Recording.from_item(item))
+    for field in ("deleted_at", "recovery_until"):
+        if item.get(field):
+            body[field] = str(item[field])
+    return body
+
+
 def _public_feedback(data: Mapping[str, Any]) -> dict[str, Any]:
     """Keep the structured coaching contract while redacting private metadata."""
 
@@ -691,6 +699,17 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
             },
         )
 
+    if route == "GET /recordings/trash":
+        query = event.get("queryStringParameters") or {}
+        page = store.recordings.list_deleted(
+            user_id, limit=_integer(query.get("limit"), 50, 1, 100),
+            cursor=query.get("cursor"),
+        )
+        return reply(200, {
+            "items": [_deleted_recording_body(item) for item in page.items],
+            "next_cursor": page.next_cursor,
+        })
+
     if route == "POST /projects":
         project = store.create_project(
             user_id,
@@ -846,7 +865,7 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
         result = store.soft_delete(
             user_id, recording_id, expected_revision=expected_revision
         )
-        return reply(200, _recording_body(result))
+        return reply(200, _deleted_recording_body(store.recordings.get(user_id, recording_id, include_deleted=True)))
     if route == "POST /recordings/{recordingId}/restore":
         result = store.recover(
             user_id, recording_id, expected_revision=expected_revision
