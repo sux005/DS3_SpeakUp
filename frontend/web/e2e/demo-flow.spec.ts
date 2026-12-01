@@ -39,9 +39,8 @@ function demoState(recordingId: string, status: "PROCESSING" | "COMPLETE" | "FAI
   };
 }
 
-test.describe("fixture-backed presentation navigation", () => {
-  test("pauses and resumes a microphone take before preview", async ({ page }) => {
-    await page.addInitScript(() => {
+async function installMicrophone(page: Page) {
+  await page.addInitScript(() => {
       class TestRecorder {
         static isTypeSupported() { return true; }
         state: RecordingState = "inactive";
@@ -65,6 +64,11 @@ test.describe("fixture-backed presentation navigation", () => {
       Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
       Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
     });
+}
+
+test.describe("fixture-backed presentation navigation", () => {
+  test("pauses and resumes a microphone take before preview", async ({ page }) => {
+    await installMicrophone(page);
     await startWithCleanDemo(page);
     await page.goto(`/projects/${projectId}/new`);
     await page.getByRole("button", { name: "Record audio" }).click();
@@ -105,7 +109,7 @@ test.describe("fixture-backed presentation navigation", () => {
       buffer: Buffer.from("RIFF----WAVEfmt "),
     });
     await expect(page.getByText("SELECTED · practice.wav")).toBeVisible();
-    await page.getByRole("button", { name: "Score Audio" }).click();
+    await page.getByRole("button", { name: "Analyze demo recording" }).click();
 
     await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
     await expect(page.getByRole("heading", { name: /Analyzing/ })).toBeVisible();
@@ -121,7 +125,7 @@ test.describe("fixture-backed presentation navigation", () => {
       buffer: Buffer.from("not audio"),
     });
     await expect(page.locator('section[aria-label="Demo recording upload"] [role="alert"]')).toHaveText("Choose a WAV, MP3, M4A, or WebM audio file.");
-    await expect(page.getByRole("button", { name: "Score Audio" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Analyze demo recording" })).toHaveCount(0);
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -136,7 +140,7 @@ test.describe("fixture-backed presentation navigation", () => {
     await expect(page.getByText("SELECTED · take.wav")).toBeVisible();
     await page.getByRole("button", { name: "Discard" }).click();
     await expect(page.getByText("DEMO ONLY · Nothing is sent to AWS")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Score Audio" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Analyze demo recording" })).toHaveCount(0);
   });
 });
 
@@ -290,4 +294,33 @@ test.describe("theme and exception states", () => {
     await expect(page.getByText("Presentation not found.")).toBeVisible();
     await expect(page.getByRole("link", { name: "All presentations" })).toBeVisible();
   });
+});
+
+
+test("guides a fresh warm-up through preview, simulated submission and a new attempt", async ({ page }) => {
+  await installMicrophone(page);
+  await page.addInitScript((key) => {
+    if (sessionStorage.getItem("fresh-warmup-fixture")) return;
+    localStorage.setItem(key, JSON.stringify({ projects: [], recordings: [], reviews: {} }));
+    sessionStorage.setItem("fresh-warmup-fixture", "1");
+  }, storageKey);
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Welcome from your guide" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("A presentation keeps all your practice recordings of the same talk together.")).toBeVisible();
+  await page.getByRole("link", { name: "Try a 2-minute practice speech" }).click();
+  await expect(page.getByText(/This guided warm-up gives you a topic to try/)).toBeVisible();
+  await expect(page.getByText("For scores, aim to speak for 90–110 seconds. Shorter recordings still get a transcript and measurements.")).toBeVisible();
+  await page.getByRole("button", { name: "Record audio", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Stop recording" })).toBeVisible();
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  await expect(page.getByLabel("Preview selected audio")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Score Audio" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Analyze demo recording" }).click();
+  await expect(page).toHaveURL(/\/recordings\/[^/]+\/analyzing$/);
+  await expect(page.getByRole("heading", { name: "Demo processing complete" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("link", { name: "See results →" }).click();
+  await page.getByRole("link", { name: "New attempt →" }).click();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/new$/);
+  await expect(page.getByRole("heading", { name: "Record or upload" })).toBeVisible();
 });

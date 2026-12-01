@@ -1,16 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { useAppStore } from "@/lib/live-store";
 import { isRemoved } from "@/lib/recordings";
 import type { RecordingAction } from "@/lib/api";
 import type { Recording } from "@/lib/types";
 
-export function RecordingActions({ recording, label, onChanged, onDeleted }: {
-  recording: Recording; label: string; onChanged?: () => void; onDeleted?: () => void;
+export function RecordingActions({ recording, label, menuLabel, onChanged, onDeleted }: {
+  recording: Recording; label: string; menuLabel?: string; onChanged?: () => void; onDeleted?: () => void;
 }) {
   const store = useAppStore();
+  const menuId = useId();
+  const menuRoot = useRef<HTMLSpanElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuItem = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -25,6 +30,16 @@ export function RecordingActions({ recording, label, onChanged, onDeleted }: {
     else { if (dialog.current?.open) dialog.current.close(); opener.current?.focus(); }
   }, [action]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuItem.current?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!menuRoot.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [menuOpen]);
+
   const [now] = useState(() => Date.now());
   if (recording.project_id === "example-project" || recording.recording_id.startsWith("example-")) return null;
   const removed = isRemoved(recording.status);
@@ -32,7 +47,8 @@ export function RecordingActions({ recording, label, onChanged, onDeleted }: {
   const canDelete = ["COMPLETE", "FAILED", "AWAITING_UPLOAD", "UPLOADED"].includes(recording.status);
   const expired = !recording.recovery_until || Date.parse(recording.recovery_until) < now;
   function open(next: RecordingAction) {
-    opener.current = document.activeElement as HTMLElement;
+    opener.current = next === "delete" ? menuButton.current : document.activeElement as HTMLElement;
+    setMenuOpen(false);
     setConfirmation(""); setError(null); setAction(next);
   }
   async function submit() {
@@ -57,12 +73,45 @@ export function RecordingActions({ recording, label, onChanged, onDeleted }: {
   }
   const title = action === "purge" ? "Permanently delete recording?" : action === "restore" ? "Restore recording?" : "Move recording to Trash?";
   return (
-    <span className="inline-flex flex-wrap gap-3">
+    <span ref={menuRoot} className="relative inline-flex shrink-0 flex-wrap gap-3"
+      onBlur={(event) => {
+        if (menuOpen && !event.currentTarget.contains(event.relatedTarget as Node | null)) setMenuOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (!menuOpen) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setMenuOpen(false);
+          menuButton.current?.focus();
+        } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          menuItem.current?.focus();
+        }
+      }}>
       {removed ? <>
         <button className="nav-link text-teal underline disabled:opacity-50" disabled={pending || expired || busy} onClick={() => open("restore")}>Restore</button>
         <button className="nav-link text-rust underline" disabled={busy} onClick={() => open("purge")}>{pending ? "Retry permanent deletion" : "Delete permanently"}</button>
         {pending && <span role="status">Deletion pending. Restore is unavailable.</span>}
-      </> : <Button variant="quiet" disabled={!canDelete || busy} title={!canDelete ? "Wait for processing to finish" : undefined} onClick={() => open("delete")}>Delete</Button>}
+      </> : <>
+        <button ref={menuButton} type="button" aria-label={menuLabel ?? `Actions for ${label}`}
+          aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuId} disabled={busy}
+          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-2xl text-muted hover:bg-pale hover:text-ink"
+          onClick={() => setMenuOpen((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setMenuOpen(true);
+            }
+          }}><span aria-hidden="true">⋯</span></button>
+        {menuOpen && <span id={menuId} role="menu" aria-label={menuLabel ?? `Actions for ${label}`}
+          className="absolute top-full right-0 z-30 mt-1 w-48 rounded-md border border-line bg-card p-1 shadow-md">
+          <button ref={menuItem} type="button" role="menuitem" disabled={!canDelete || busy}
+            title={!canDelete ? "Wait for processing to finish" : undefined}
+            className="min-h-11 w-full cursor-pointer rounded-sm px-3 py-2 text-left text-sm text-rust hover:bg-pale disabled:opacity-50"
+            onClick={() => open("delete")}>Move to Trash</button>
+        </span>}
+      </>}
       <dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); if (!busy) setAction(null); }}
         className="m-auto w-[min(92vw,34rem)] rounded-lg border-2 border-outline bg-card p-6 text-ink backdrop:bg-black/60">
         <h2 className="font-display text-xl font-bold">{title}</h2>

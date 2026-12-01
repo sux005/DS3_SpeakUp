@@ -190,7 +190,7 @@ export function NextStep({ review, metrics, practiceHref }: {
         <p className="text-[17px] text-ink">{step.text}</p>
         {step.source && <p className="text-sm text-muted">{step.source}</p>}
       </div>
-      <span className="shrink-0"><ButtonLink href={practiceHref}>Record another attempt →</ButtonLink></span>
+      <span className="shrink-0"><ButtonLink href={practiceHref}>New attempt →</ButtonLink></span>
     </section>
   );
 }

@@ -13,21 +13,24 @@ beforeEach(() => {
 afterEach(cleanup);
 it("focuses Cancel, cancels without a request, and protects processing and examples", () => {
   const view = render(<RecordingActions recording={take} label="Talk · Take 01" />);
-  fireEvent.click(screen.getByText("Delete"));
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
   expect(screen.getByRole("button", { name: "Cancel" })).toBe(document.activeElement);
   expect(screen.getByText(/restore it for 7 days/)).toBeTruthy();
   fireEvent.click(screen.getByText("Cancel"));
   expect(manage).not.toHaveBeenCalled();
   view.rerender(<RecordingActions recording={{ ...take, status: "PROCESSING" }} label="Take" />);
-  expect((screen.getByText("Delete") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  expect((screen.getByRole("menuitem") as HTMLButtonElement).disabled).toBe(true);
   view.rerender(<RecordingActions recording={{ ...take, project_id: "example-project" }} label="Example" />);
-  expect(screen.queryByText("Delete")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
 });
 it("keeps errors visible and only changes lists after confirmed success", async () => {
   const changed = vi.fn();
   manage.mockRejectedValueOnce(new Error("Revision conflict"));
   render(<RecordingActions recording={take} label="Take 01" onChanged={changed} />);
-  fireEvent.click(screen.getByText("Delete"));
+  fireEvent.click(screen.getByRole("button", { name: /Actions for/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move to Trash" }));
   fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Revision conflict");
   expect(manage).toHaveBeenCalledWith(take, "delete", "");

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
-type Variant = "primary" | "secondary" | "accent" | "quiet";
+type Variant = "primary" | "secondary" | "accent" | "quiet" | "review";
 
 const variants: Record<Variant, string> = {
   // Amber marks the one main action on a screen.
@@ -9,6 +9,7 @@ const variants: Record<Variant, string> = {
   // Secondary buttons sit a step lighter than dark-theme cards, and are cream on navy panels.
   secondary: "bg-card text-ink dark:bg-night-soft on-dark:bg-cream! on-dark:text-night!",
   accent: "bg-amber text-night",
+  review: "bg-teal text-cream dark:bg-mint dark:text-night px-3!",
   // An outlined button for a choice that should not look inviting, such as discarding a take.
   quiet: "bg-transparent text-ink on-dark:border-cream/70 on-dark:text-cream",
 };

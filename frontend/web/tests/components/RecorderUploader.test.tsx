@@ -210,3 +210,15 @@ describe("RecorderUploader", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" })));
   });
 });
+
+
+it("explains speaking-time eligibility before capture and upload behavior beside Score Audio", () => {
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => "blob:preview" });
+  render(<RecorderUploader live submitLabel="Score Audio" maxAudioBytes={1024} maxAudioDurationSeconds={120} onSubmit={vi.fn()} />);
+  expect(screen.getByText("For scores, aim to speak for 90–110 seconds. Shorter recordings still get a transcript and measurements.")).toBeTruthy();
+  expect(screen.getByText(/recording timer includes pauses/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Score Audio" })).toBeNull();
+  choose(new File(["audio"], "talk.wav", { type: "audio/wav" }));
+  expect(screen.getByText(/Score Audio uploads this recording for a transcript, measurements and feedback/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Score Audio" })).toBeTruthy();
+});

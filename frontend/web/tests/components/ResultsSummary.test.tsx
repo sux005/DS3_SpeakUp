@@ -160,7 +160,7 @@ describe("NextStep", () => {
     const region = screen.getByRole("region", { name: "Your next practice step" });
     expect(within(region).getByText("Open with your main claim.")).toBeTruthy();
     expect(within(region).getByText("From coaching")).toBeTruthy();
-    expect(within(region).getByRole("link", { name: "Record another attempt →" }).getAttribute("href")).toBe("/projects/p1/new");
+    expect(within(region).getByRole("link", { name: "New attempt →" }).getAttribute("href")).toBe("/projects/p1/new");
   });
 
   it("otherwise gives one rubric tip and labels it as rubric-based", () => {

@@ -1,10 +1,10 @@
 "use client";
 
 import { Suspense } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { RecordingActions } from "@/components/RecordingActions";
-import { ButtonLink } from "@/components/Button";
+import { ButtonLink, buttonClass } from "@/components/Button";
 import { ProjectSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
@@ -20,7 +20,7 @@ import {
   getTakes, isRemoved, notFoundDetail } from "@/lib/recordings";
 import type { Take } from "@/lib/types";
 
-const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto]";
+const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_180px]";
 
 function TakeResult({ take }: { take: Take }) {
   const m = take.summary_metrics;
@@ -36,7 +36,7 @@ function TakeResult({ take }: { take: Take }) {
 function TakeAction({ take }: { take: Take }) {
   if (take.status === "COMPLETE") {
     return (
-      <Link href={`/recordings/${take.recording_id}`} className="nav-link font-semibold text-teal underline decoration-2 underline-offset-4">
+      <Link href={`/recordings/${take.recording_id}`} className={buttonClass("review")}>
         Review →
       </Link>
     );
@@ -61,6 +61,7 @@ export default function ProjectPage() {
 }
 
 function ProjectContent() {
+  const search = useSearchParams();
   const { projectId } = useParams<{ projectId: string }>();
   const { projects, recordings, ready, error, loadError, reload, live } = useAppStore();
   if (!ready) return <PageShell><ProjectSkeleton /></PageShell>;
@@ -85,6 +86,7 @@ function ProjectContent() {
         />
         {!example && <ButtonLink href={`/projects/${projectId}/new`}>+ New attempt</ButtonLink>}
       </div>
+      {search.get("notice") === "recording-trashed" && <p role="status" className="text-sm text-teal">Recording moved to Trash</p>}
       {project.description && <p className="w-full whitespace-pre-wrap break-words text-muted">{project.description}</p>}
       {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
@@ -112,9 +114,9 @@ function ProjectContent() {
                 <span className={`text-base tabular-nums ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
                   <TakeResult take={take} />
                 </span>
-                <span className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-2 md:mt-0">
-                  <TakeAction take={take} />
-                  <RecordingActions recording={take} label={`${project.project_title} · ${takeName(take)}`} />
+                <span className="mt-1.5 flex w-full items-center justify-between gap-3 md:mt-0">
+                  <span><TakeAction take={take} /></span>
+                  <RecordingActions recording={take} menuLabel={`Actions for ${takeName(take)}`} label={`${project.project_title} · ${takeName(take)}`} />
                 </span>
               </li>
             ))}

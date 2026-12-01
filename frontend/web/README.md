@@ -54,7 +54,7 @@ Set `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1` at build time after deploying the AWS 
 
 The live text and pace are provisional, and the recorder can still save and submit a take if the stream fails. The scored review uses the submitted audio and the backend's timed transcript. Live filler counts are omitted.
 
-In live mode, the page makes read-only `/session`, `/projects`, `/account/limits`, and existing-recording requests to load account data. Recorder interactions add no SpeakUp API requests. **Score Audio** is the explicit write boundary on both the home form and the live New attempt page: it creates a project when needed, reserves an upload, and PUTs the audio to the signed S3 URL. In demo mode, submission saves to the browser preview rather than AWS.
+In live mode, the page makes read-only `/session`, `/projects`, `/account/limits`, and existing-recording requests to load account data. Recorder interactions add no SpeakUp API requests. **Score Audio** is the explicit submission action in account mode on the home form, guided warm-up, and New attempt page: it creates a project when needed, reserves an upload, and PUTs the audio to the signed S3 URL. In demo mode, submission saves to the browser preview rather than AWS.
 
 The development API contract supports `/recordings/{recordingId}/review` with Bedrock categories and anchored moments when coaching is enabled. The frontend reads the transcript, analysis, and feedback artifacts if that route returns 404; the feedback artifact also includes the structured coaching fields. This response has not been verified through an authenticated browser flow against the deployed stack. A local guest session uses a process-local signing secret unless `SPEAKUP_DEV_GUEST_SECRET` is set, so restarting or reloading the development server may start a new guest session.
 
@@ -284,3 +284,28 @@ Deploy the API ZIP and updated template first, then deploy this frontend using
 the existing Production API and Cognito settings. Until the backend update,
 Trash reports a load failure with retry. See `infra/README.md` and
 `docs/aws-payload-api.md` for the backend handoff.
+
+
+### Practice and recording actions
+
+A presentation groups attempts at the same talk. The home page explains this
+beside New presentation and keeps the guided warm-up as its own starting path.
+The dinosaur introduction stays inline in the scenery.
+
+Before capture, the recorder suggests speaking for 90–110 seconds. Scoring still
+requires 60 seconds of measured speaking time excluding detected pauses.
+The timer includes pauses. Shorter submitted audio can have a transcript and
+measurements with Not scored results. Account-mode submission is labeled
+Score Audio, with upload/transcript/measurements/feedback guidance beside it.
+Sample-data submission is labeled Analyze demo recording.
+
+Your attempts uses a compact green Review → button for completed takes, including
+local takes without scores. Each editable take has an Actions for Take NN menu
+with Move to Trash, including failed takes. The same menu sits beside the results
+heading. It opens the existing confirmation, focuses Cancel, supports Escape,
+and returns focus to the menu trigger on cancellation. A failed request stays in
+the review with its error. Successful deletion there returns to the presentation
+with a Recording moved to Trash status message. Examples stay read-only.
+
+Results point to replaying evidence and adding a New attempt in the same
+presentation to compare measurements. Trash remains a secondary home link.
