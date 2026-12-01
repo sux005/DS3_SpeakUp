@@ -3,7 +3,9 @@
 SpeakUp is a DS3 public-speaking coach. A student records or uploads a practice
 talk, and SpeakUp scores three things on a 0 to 4 scale: speaking rate, filler
 words, and pauses inside sentences. It then shows a timestamped transcript with
-the fillers and pauses marked, plus written coaching feedback.
+the fillers and pauses marked, plus written coaching feedback. It is designed to
+help students improve through measurable feedback and repeated practice; it has
+not been evaluated for whether it improves anyone's speaking.
 
 **Status:** the AWS backend is deployed for development, and the web app in
 `frontend/web` can run in three ways: on sample data with no AWS, connected to
@@ -16,7 +18,7 @@ AWS through a local guest session, or connected to AWS with real accounts
    Use your email and a
    password, or **Continue with Google** when it is turned on. New accounts get
    a 6-digit code by email to confirm. Your presentations and scores are saved
-   to your account, so you can come back and see how you improve.
+   to your account, so you can come back and compare your attempts over time.
 2. **Start a presentation.** Press **+ New presentation**. Give it a title if
    you want, then record with your microphone or upload an audio file (WAV,
    MP3, M4A, WebM or Ogg).
@@ -34,7 +36,10 @@ AWS through a local guest session, or connected to AWS with real accounts
 6. **Practice again.** Press **New attempt** on the same presentation. Once two
    attempts are scored, charts show how each score changed.
 
-You can also start with **PRACTICE** for a two-minute warm-up. Sign in before
+You can also start with **PRACTICE** for a two-minute warm-up. It gives you a
+starting point and is saved as its own presentation: open it from **MY
+PRESENTATIONS** and choose **+ New attempt** to compare your practice. It is not
+compared with your other presentations. Sign in before
 recording to use the live transcript when AWS streaming is enabled. If you
 already recorded a warm-up while signed out, use email sign-in to keep it.
 Google sign-in leaves the recording page. The saved scores come from analysis

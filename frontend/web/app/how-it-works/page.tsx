@@ -38,7 +38,7 @@ const steps = [
     title: "Practice again",
     body: [
       "Record a new attempt of the same presentation whenever you like. The presentation page charts your attempts side by side, so you can see what changed.",
-      "The 2-minute warm-up gives you a topic and a starting score to compare later practice against.",
+      "The 2-minute warm-up gives you a topic and a starting point. It’s saved as a presentation, so you can open it from My presentations and add another attempt to compare your practice.",
     ],
   },
 ];

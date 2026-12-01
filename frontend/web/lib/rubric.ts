@@ -25,7 +25,7 @@ export const rubric: RubricMetric[] = [
     key: "speaking_rate",
     title: "Speaking rate",
     unit: "words per minute (WPM)",
-    measures: "How many words you say per minute of speaking, not counting pauses.",
+    measures: "Your speaking pace across the talk, including natural pauses between words: words spoken (fillers like um aren’t counted) divided by the time from your first word to your last. Time while the recorder is paused isn’t part of the recording.",
     bands: [
       { score: 4, range: "135–155 WPM" },
       { score: 3, range: "120–135 or 155–170 WPM" },
