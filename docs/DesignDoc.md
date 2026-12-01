@@ -188,6 +188,23 @@ deployed now: the Vercel frontend and the `speakup-dev` stack.
   production security checks remain open (see
   [Security and risks](#security-and-risks)).
 
+## Future and stretch scope
+
+Work beyond the current demo, by how far each item has got. Nothing here is
+part of the MVP, and listing it does not commit the project to building it.
+
+| Item | Status |
+| --- | --- |
+| Visual redesign with a guided first-visit walkthrough | In progress on a separate branch; not deployed |
+| Deleting and restoring a recording | API routes deployed (30-day recovery, then purge); no interface yet, and not tested against the live API |
+| Deleting a presentation or an account (with its data) | Planned; needs new backend routes and permissions |
+| Volume or intelligibility analysis | Proposed in the [voice analysis contract](voice-model-contract-proposal.md); not implemented |
+| Marking attempts scored by different analysis versions | Deferred; the API does not yet report the analysis version to the browser |
+| Production stack with required MFA | Defined in the templates; not deployed |
+| Opting out of AWS using Transcribe content | Proposed (see [Security and risks](#security-and-risks)); not checked |
+| Evaluation with real students | Not started; the benefits above are intentions, not findings |
+| Guide sound and more mascot expressions | Deferred |
+
 ## System architecture
 
 ```mermaid
