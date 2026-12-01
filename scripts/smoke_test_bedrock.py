@@ -45,6 +45,7 @@ def invoke(client, model_id: str, max_tokens: int) -> dict[str, object]:
 
 
 def main() -> int:
+    """Run the script from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", default="speakup-dev")
     parser.add_argument("--region", default="us-east-2")

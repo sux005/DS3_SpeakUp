@@ -159,6 +159,8 @@ def _jwt_claims(token: str) -> dict[str, Any]:
 
 
 class RunLog:
+    """Write one JSON line per pipeline stage, with the time since the run started."""
+
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
@@ -166,9 +168,11 @@ class RunLog:
         self._stream = path.open("w", encoding="utf-8")
 
     def close(self) -> None:
+        """Close the log file."""
         self._stream.close()
 
     def emit(self, stage: str, status: str, **details: Any) -> None:
+        """Append one stage record with its status and any extra details."""
         elapsed = round(time.perf_counter() - self.started, 3)
         record = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -249,6 +253,7 @@ def _new_history(client: Any, execution_arn: str, after_id: int) -> list[dict[st
 
 
 def run(args: argparse.Namespace) -> Path:
+    """Upload one audio file as a new test user, wait for the workflow, and return the log path."""
     audio_path = args.audio.resolve()
     content_type = _audio_content_type(audio_path)
     audio = audio_path.read_bytes()
@@ -488,6 +493,7 @@ def run(args: argparse.Namespace) -> Path:
 
 
 def parse_args() -> argparse.Namespace:
+    """Read the audio path and AWS options from the command line."""
     parser = argparse.ArgumentParser()
     parser.add_argument("audio", type=Path)
     parser.add_argument(
@@ -504,6 +510,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """Run the pipeline check and return 0 on success, 1 on failure."""
     args = parse_args()
     try:
         log_path = run(args)

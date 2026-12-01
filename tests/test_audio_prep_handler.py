@@ -52,7 +52,7 @@ class FakeObjects:
         if self.document is None:
             return None
         version = kwargs["producer_version"]
-        name = kwargs["artifact_name"]
+        assert "artifact_name" in kwargs
         key = audio_prep._artifact_keys(
             "user-1", "project-1", "recording-1", version
         )["report"]

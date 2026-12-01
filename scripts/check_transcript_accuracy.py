@@ -10,10 +10,12 @@ import sys
 
 
 def words(text: str) -> list[str]:
+    """Split text into lowercase words, ignoring punctuation."""
     return re.findall(r"\w+", text.casefold())
 
 
 def word_error_rate(reference: str, hypothesis: str) -> float:
+    """Return word-level edit distance divided by the number of reference words."""
     expected = words(reference)
     actual = words(hypothesis)
     if not expected:
@@ -34,6 +36,12 @@ def word_error_rate(reference: str, hypothesis: str) -> float:
 
 
 def compare(transcript_path: Path, reference_path: Path) -> dict[str, object]:
+    """Compare a transcript with its reviewed reference and return word counts and WER.
+
+    Raises ValueError if the files are for different audio or the reference
+    is not marked reviewed.
+    """
+
     transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
     reference = json.loads(reference_path.read_text(encoding="utf-8"))
     if transcript["source"]["sha256"] != reference["source_sha256"]:
@@ -49,6 +57,7 @@ def compare(transcript_path: Path, reference_path: Path) -> dict[str, object]:
 
 
 def main() -> int:
+    """Print the comparison as JSON and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("transcript", type=Path)
     parser.add_argument("reference", type=Path)

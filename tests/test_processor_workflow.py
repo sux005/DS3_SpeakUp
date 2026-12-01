@@ -507,7 +507,7 @@ def test_analyze_replays_after_successful_transition_loses_response(monkeypatch)
     original = store.transition_recording
 
     def interrupted(*args, **kwargs):
-        result = original(*args, **kwargs)
+        original(*args, **kwargs)
         raise RuntimeError("response lost after transition")
 
     store.transition_recording = interrupted
