@@ -7,7 +7,7 @@ export function RubricScore({ score }: { score: number | null }) {
   }
   return (
     <div className="flex items-center gap-3">
-      <p className="text-2xl font-bold text-teal tabular-nums">
+      <p className="font-display text-2xl font-bold text-teal">
         {score}
         <span className="text-lg text-muted"> of 4</span>
       </p>
@@ -15,7 +15,7 @@ export function RubricScore({ score }: { score: number | null }) {
         {[1, 2, 3, 4].map((step) => (
           <span
             key={step}
-            className={`h-2.5 flex-1 rounded-sm ${step <= score ? "bg-teal" : "bg-line"}`}
+            className={`h-2.5 flex-1 rounded-lg ${step <= score ? "bg-teal" : "bg-line"}`}
           />
         ))}
       </div>

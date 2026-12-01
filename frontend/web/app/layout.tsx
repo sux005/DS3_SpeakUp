@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Mono, DM_Sans, Pixelify_Sans, Silkscreen } from "next/font/google";
+import { DM_Mono, DM_Sans, Fredoka } from "next/font/google";
 import { SiteFooter } from "@/components/Scenery";
 import { SiteNav } from "@/components/SiteNav";
 import { AuthProvider } from "@/lib/auth";
@@ -7,21 +7,12 @@ import { DemoProvider } from "@/lib/demo-store";
 import { LiveProvider } from "@/lib/live-store";
 import "./globals.css";
 
-// Pixel display face for the wordmark and short headings. Everything people read
-// at length (controls, instructions, transcripts, metrics, feedback) stays in DM Sans.
-// If the font fails to load, the fallback stack keeps headings legible.
-const pixelify = Pixelify_Sans({
-  variable: "--font-pixelify",
+// Rounded display face for the wordmark and headings; DM Sans and DM Mono stay for reading and labels.
+// Only 600 is loaded, so bold headings stay rounded without turning blobby at 700.
+const fredoka = Fredoka({
+  variable: "--font-fredoka",
   subsets: ["latin"],
-  fallback: ["ui-monospace", "Menlo", "monospace"],
-});
-
-// The home page's title face: its capitals (notably C) stay open and readable at display sizes.
-const silkscreen = Silkscreen({
-  variable: "--font-silkscreen",
-  subsets: ["latin"],
-  weight: "400",
-  fallback: ["ui-monospace", "Menlo", "monospace"],
+  weight: "600",
 });
 
 const dmSans = DM_Sans({
@@ -45,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${pixelify.variable} ${silkscreen.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
+      className={`${fredoka.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light'}catch{document.documentElement.dataset.theme='light'}" }} />

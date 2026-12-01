@@ -6,7 +6,7 @@ import { NeedsConfirmationError, PASSWORD_RULES, friendlyAuthError, useAuth } fr
 
 type Mode = "signin" | "signup" | "confirm";
 
-const field = "rounded-md border-2 border-outline bg-cream px-3 py-2.5 text-base font-normal text-night";
+const field = "rounded-xl border-2 border-outline bg-cream px-3 py-2.5 text-base font-normal text-night";
 const fieldLabel = "flex flex-col gap-1.5 text-sm font-semibold text-mint";
 const textButton = "cursor-pointer font-semibold text-mint underline underline-offset-4 disabled:opacity-60";
 
@@ -116,10 +116,10 @@ export function SignInDialog({ inline = false }: { inline?: boolean }) {
       if (!inline && event.target === event.currentTarget) closeSignIn();
     }}>
       <div ref={panel} role={inline ? undefined : "dialog"} aria-modal={inline ? undefined : true} aria-labelledby={titleId} data-surface="dark"
-        className="frame-panel relative flex w-full max-w-md flex-col gap-5 rounded-md p-7 md:p-8">
+        className="frame-panel relative flex w-full max-w-md flex-col gap-5 rounded-xl p-7 md:p-8">
         {!inline && (
           <button type="button" aria-label="Close" onClick={closeSignIn}
-            className="absolute top-3 right-3 flex size-11 cursor-pointer items-center justify-center rounded-md text-2xl leading-none text-cream/80 hover:text-cream">
+            className="absolute top-3 right-3 flex size-11 cursor-pointer items-center justify-center rounded-xl text-2xl leading-none text-cream/80 hover:text-cream">
             ×
           </button>
         )}

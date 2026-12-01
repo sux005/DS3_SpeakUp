@@ -103,7 +103,7 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
               <div key={chart.key} className="flex flex-col gap-2.5">
                 <h3 className="text-[17px] font-bold text-ink">{chart.title}</h3>
                 <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-4xl font-bold text-ink tabular-nums">{value}</span>
+                  <span className="font-display text-4xl font-bold text-ink">{value}</span>
                   <span className="text-[15px] text-muted">{chart.unit}</span>
                 </p>
                 <p className="text-[15px] text-ink">

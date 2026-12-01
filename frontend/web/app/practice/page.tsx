@@ -110,7 +110,7 @@ export default function PracticePage() {
         </div>
       </section>
 
-      <section data-surface="dark" aria-labelledby="record-title" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-10">
+      <section data-surface="dark" aria-labelledby="record-title" className="frame-panel flex w-full flex-col gap-8 rounded-xl p-6 md:flex-row md:items-end md:gap-10 md:p-10">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           <div className="flex flex-col gap-1.5">
             <h2 id="record-title" className="font-display text-2xl font-bold text-cream">Record when you’re ready</h2>

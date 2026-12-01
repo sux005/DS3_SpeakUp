@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { PixelGuide } from "@/components/PixelGuide";
+import { Mascot } from "@/components/Mascot";
 
 type Tone = "loading" | "error" | "plain";
 
@@ -47,16 +47,16 @@ export function MascotState({
   if (busy) {
     return (
       <div role="status" className="flex items-center gap-4 py-4">
-        <PixelGuide className="w-14 shrink-0" sizes="56px" />
+        <Mascot className="w-14 shrink-0" sizes="56px" />
         <p className="text-[15px] text-muted">{message}</p>
       </div>
     );
   }
   return (
     // The same framed navy panel as the guide and the recorder: portrait beside the message.
-    <div data-surface="dark" className="frame-panel flex w-full flex-col items-center gap-5 rounded-md px-6 py-8 text-center sm:flex-row sm:items-start sm:gap-7 sm:p-8 sm:text-left">
+    <div data-surface="dark" className="frame-panel flex w-full flex-col items-center gap-5 rounded-xl px-6 py-8 text-center sm:flex-row sm:items-start sm:gap-7 sm:p-8 sm:text-left">
       <span className="relative shrink-0">
-        <span aria-hidden="true" className="frame-portrait block w-24 p-1.5 sm:w-28"><PixelGuide className="w-full" sizes="112px" /></span>
+        <span aria-hidden="true" className="frame-portrait block w-24 p-1.5 sm:w-28"><Mascot className="w-full" sizes="112px" /></span>
         <Cue tone={tone} />
       </span>
       <div className="flex min-w-0 flex-col items-center gap-2 sm:items-start sm:pt-2">

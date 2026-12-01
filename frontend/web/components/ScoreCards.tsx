@@ -51,11 +51,11 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
   const [count, ...moreCounts] = details(metric.key, metrics);
 
   return (
-    <article className="flex flex-col gap-3 rounded-lg border-2 border-line bg-card p-5 sm:p-6" aria-labelledby={`${panelId}-title`}>
+    <article className="flex flex-col gap-3 rounded-2xl border-2 border-line bg-card p-5 sm:p-6" aria-labelledby={`${panelId}-title`}>
       <h3 id={`${panelId}-title`} className="font-display text-xl font-bold text-ink">{metric.title}</h3>
 
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-4xl font-bold text-ink tabular-nums">{value}</span>
+        <span className="font-display text-4xl font-bold text-ink">{value}</span>
         <span className="text-[15px] text-muted">{display.unit}</span>
       </p>
 
@@ -90,7 +90,7 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-sm text-sm font-semibold text-teal hover:underline"
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-lg text-sm font-semibold text-teal hover:underline"
         >
           About this score
           <span aria-hidden="true" className={`rubric-chevron ${open ? "rotate-180" : ""}`}>▾</span>
@@ -116,7 +116,7 @@ function ScoreCard({ metric, metrics, coaching }: { metric: RubricMetric; metric
               <tbody>
                 {metric.bands.map((band) => (
                   <tr key={band.score} className={band.score === score ? "bg-pale font-semibold" : ""} aria-current={band.score === score ? "true" : undefined}>
-                    <td className="border-b border-line py-1.5 pl-1 pr-3 font-semibold text-ink tabular-nums">{band.score}</td>
+                    <td className="border-b border-line py-1.5 pl-1 pr-3 font-display text-ink">{band.score}</td>
                     <td className="border-b border-line py-1.5 text-ink">
                       {band.range}
                       {band.score === score && <span className="sr-only"> (your score)</span>}

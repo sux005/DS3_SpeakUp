@@ -17,15 +17,15 @@ function LoadingFrame({ label, children, className = "" }: { label: string; chil
 export function HomeSkeleton({ label = "Loading presentations" }: { label?: string }) {
   return (
     <LoadingFrame label={label}>
-      <div data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-5 rounded-md p-6 md:flex-row md:items-end md:justify-between md:p-7">
+      <div data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-5 rounded-xl p-6 md:flex-row md:items-end md:justify-between md:p-7">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <Block className="h-3 w-36" />
           <Block className="h-9 w-3/4 max-w-md" />
           <Block className="h-5 w-full max-w-xl" />
         </div>
         <div className="flex flex-wrap gap-3">
-          <Block className="h-11 w-32 rounded-md" />
-          <Block className="h-11 w-44 rounded-md" />
+          <Block className="h-11 w-32 rounded-xl" />
+          <Block className="h-11 w-44 rounded-xl" />
         </div>
       </div>
       <div className="flex w-full flex-col gap-3">
@@ -34,7 +34,7 @@ export function HomeSkeleton({ label = "Loading presentations" }: { label?: stri
           {["w-52", "w-64", "w-44"].map((width, index) => (
             <div key={index} className="flex items-center justify-between gap-4 border-t-2 border-line px-5 py-4 first:border-t-0">
               <Block className={`h-5 ${width}`} />
-              <Block className="h-11 w-40 rounded-md" />
+              <Block className="h-11 w-40 rounded-xl" />
             </div>
           ))}
         </div>
@@ -52,7 +52,7 @@ export function ProjectSkeleton() {
           <Block className="h-11 w-72" />
           <Block className="h-5 w-64" />
         </div>
-        <Block className="h-11 w-36 rounded-md" />
+        <Block className="h-11 w-36 rounded-xl" />
       </div>
       <div className="w-full overflow-hidden rounded-lg border-2 border-line bg-card">
         <Block className="m-5 h-8 w-48 md:m-7" />
@@ -62,7 +62,7 @@ export function ProjectSkeleton() {
               <Block className="h-5 w-24" />
               <Block className="h-5 w-36" />
               <Block className="h-5 w-44" />
-              <Block className="h-11 w-28 rounded-md" />
+              <Block className="h-11 w-28 rounded-xl" />
             </div>
           ))}
         </div>
@@ -79,7 +79,7 @@ export function NewAttemptSkeleton() {
         <Block className="h-11 w-72" />
         <Block className="h-5 w-full max-w-xl" />
       </div>
-      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:p-10">
+      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-xl p-6 md:flex-row md:items-end md:p-10">
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <Block className="h-8 w-48 bg-night-soft" />
           <Block className="h-5 w-full max-w-xl bg-night-soft" />
@@ -99,7 +99,7 @@ export function AnalyzingSkeleton() {
         <Block className="h-11 w-80" />
         <Block className="h-5 w-full max-w-xl" />
       </div>
-      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:gap-12 md:p-12">
+      <div data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-xl p-6 md:flex-row md:gap-12 md:p-12">
         <div className="flex min-w-0 flex-1 flex-col gap-5">
           {[0, 1, 2, 3].map((stage) => (
             <div key={stage} className="flex min-h-20 items-center gap-5 border-b border-night-line p-4 last:border-b-0">
@@ -126,7 +126,7 @@ export function ResultsSkeleton() {
           <Block className="h-11 w-64" />
           <Block className="h-5 w-40" />
         </div>
-        <Block className="h-11 w-36 rounded-md" />
+        <Block className="h-11 w-36 rounded-xl" />
       </div>
       <div className="w-full rounded-lg border-2 border-line bg-pale p-6 md:p-8">
         <Block className="h-8 w-64" />
