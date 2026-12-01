@@ -179,7 +179,7 @@ async function installLiveApi(page: Page, options: {
 
 async function uploadFromHome(page: Page, title = "Live rehearsal") {
   await page.getByRole("button", { name: "+ New presentation" }).click();
-  await page.getByPlaceholder("We’ll use today’s date if you skip this").fill(title);
+  await page.getByPlaceholder("Defaults to today’s date").fill(title);
   await page.locator('input[type="file"]').setInputFiles({
     name: "live-take.wav",
     mimeType: "audio/wav",

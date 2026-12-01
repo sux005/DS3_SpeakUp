@@ -89,17 +89,24 @@ describe("home walkthrough", () => {
     vi.unstubAllGlobals();
   });
 
-  const welcome = () => screen.queryByRole("dialog", { name: "Hi! I’m your practice guide." });
+  const welcome = () => screen.queryByRole("region", { name: "Welcome from your guide" });
+  // The walkthrough is replayed from the Help menu.
+  const showAround = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    fireEvent.click(screen.getByRole("button", { name: /Show me around/ }));
+  };
 
-  it("welcomes a first-time visitor in a modal, then points at the real starting controls", async () => {
+  it("welcomes a first-time visitor in the scene, then points at the real starting controls", async () => {
     render(<Home />);
-    const dialog = welcome()!;
-    expect(dialog.hasAttribute("open")).toBe(true);
-    // Focus starts inside the modal, on its message.
-    expect(document.activeElement).toBe(within(dialog).getByRole("heading", { name: "Hi! I’m your practice guide." }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(within(dialog).getByRole("heading", { name: "How a practice goes" })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Show me around" }));
+    const guide = welcome()!;
+    // Part of the page rather than a modal: nothing is dimmed and focus is not moved.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(within(guide).getByRole("heading", { name: "Hey! Ready to practice together?" })).toBeTruthy();
+    fireEvent.click(within(guide).getByRole("button", { name: "Next" }));
+    expect(within(guide).getByRole("heading", { name: "How a practice goes" })).toBeTruthy();
+    fireEvent.click(within(guide).getByRole("button", { name: "Next" }));
+    fireEvent.click(within(guide).getByRole("button", { name: "Show me around" }));
     expect(welcome()).toBeNull();
 
     // The tips are not modal: the page stays usable while each control is outlined.
@@ -113,7 +120,7 @@ describe("home walkthrough", () => {
     expect(practice.hasAttribute("data-tour-active")).toBe(false);
     fireEvent.click(within(tips).getByRole("button", { name: "Next" }));
     // The site navigation is not on this test page, so that step is left out.
-    expect(within(tips).getByRole("heading", { name: "Want the details?" })).toBeTruthy();
+    expect(within(tips).getByRole("heading", { name: "Help is here" })).toBeTruthy();
     fireEvent.click(within(tips).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("region", { name: "Walkthrough" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(practice));
@@ -122,7 +129,7 @@ describe("home walkthrough", () => {
 
   it("skips with Escape or Skip, remembers it, and can be replayed", async () => {
     const { unmount } = render(<Home />);
-    fireEvent(welcome()!, new Event("cancel", { cancelable: true }));
+    fireEvent.keyDown(within(welcome()!).getByRole("button", { name: "Next" }), { key: "Escape" });
     expect(welcome()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
     expect(JSON.parse(window.localStorage.getItem("speakup-walkthrough")!)).toEqual({ welcome: "skipped", tips: { recorder: true, results: true } });
@@ -130,9 +137,11 @@ describe("home walkthrough", () => {
 
     render(<Home />);
     expect(welcome()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Replay walkthrough" }));
+    showAround();
     expect(welcome()).toBeTruthy();
-    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip walkthrough" }));
+    // A replay was asked for, so focus moves to the guide's message.
+    await waitFor(() => expect(document.activeElement).toBe(within(welcome()!).getByRole("heading", { name: "Hey! Ready to practice together?" })));
+    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip intro" }));
     expect(welcome()).toBeNull();
   });
 
@@ -141,7 +150,7 @@ describe("home walkthrough", () => {
     harness.store.recordings = [recording("recording-1")];
     const { unmount } = render(<Home />);
     expect(welcome()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Replay walkthrough" }));
+    showAround();
     expect(welcome()).toBeTruthy();
     unmount();
 
@@ -157,24 +166,41 @@ describe("home walkthrough", () => {
     window.localStorage.setItem("speakup-walkthrough", JSON.stringify({ welcome: "done", tips: {} }));
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
-    expect(screen.queryByRole("button", { name: "Replay walkthrough" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(screen.queryByRole("button", { name: /Show me around/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
     expect(welcome()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel new presentation" }));
     // Closing the recorder does not open anything unprompted.
     expect(welcome()).toBeNull();
-    expect(screen.getByRole("button", { name: "Replay walkthrough" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    expect(screen.getByRole("button", { name: /Show me around/ })).toBeTruthy();
+  });
+
+  it("does not bring a replayed welcome back after starting a presentation", () => {
+    harness.store.projects = [project()];
+    harness.store.recordings = [recording("recording-1")];
+    window.localStorage.setItem("speakup-walkthrough", JSON.stringify({ welcome: "done", tips: { recorder: true } }));
+    render(<Home />);
+    showAround();
+    expect(welcome()).toBeTruthy();
+    const newButton = screen.getByRole("button", { name: "+ New presentation" });
+    fireEvent.click(newButton);
+    expect(welcome()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(welcome()).toBeNull();
   });
 
   it("still works for this visit when browser storage is blocked", async () => {
     const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     render(<Home />);
-    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip walkthrough" }));
+    fireEvent.click(within(welcome()!).getByRole("button", { name: "Skip intro" }));
     expect(welcome()).toBeNull();
     getItem.mockRestore();
     setItem.mockRestore();
     // Storage works again: replaying saves normally and clears the in-memory copy.
-    fireEvent.click(screen.getByRole("button", { name: "Replay walkthrough" }));
+    showAround();
     expect(welcome()).toBeTruthy();
     expect(JSON.parse(window.localStorage.getItem("speakup-walkthrough")!).welcome).toBe("pending");
   });
@@ -274,7 +300,7 @@ describe("home and project routes", () => {
   it("toggles the home form and submits a custom titled presentation", async () => {
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
-    fireEvent.change(screen.getByPlaceholderText("We’ll use today’s date if you skip this"), { target: { value: "  Talk  " } });
+    fireEvent.change(screen.getByPlaceholderText("Defaults to today’s date"), { target: { value: "  Talk  " } });
     expect(harness.store.createProject).not.toHaveBeenCalled();
     expect(harness.store.createRecording).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
