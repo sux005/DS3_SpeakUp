@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { RecordingActions } from "@/components/RecordingActions";
 import { ButtonLink } from "@/components/Button";
 import { ProjectSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
@@ -84,6 +85,7 @@ function ProjectContent() {
         />
         {!example && <ButtonLink href={`/projects/${projectId}/new`}>+ New attempt</ButtonLink>}
       </div>
+      {project.description && <p className="w-full whitespace-pre-wrap break-words text-muted">{project.description}</p>}
       {error && <p className="w-full text-sm text-rust" role="alert">{error}</p>}
 
       {/* The attempts come first: they are what people come here to open. The comparison
@@ -112,6 +114,7 @@ function ProjectContent() {
                 </span>
                 <span className="mt-1.5 md:mt-0">
                   <TakeAction take={take} />
+                  <RecordingActions recording={take} label={`${project.project_title} · ${takeName(take)}`} />
                 </span>
               </li>
             ))}

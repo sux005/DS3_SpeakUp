@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  manageRecording: vi.fn(),
+  getTrash: vi.fn(),
   getProjects: vi.fn(),
   getExamples: vi.fn(),
   getExampleRecording: vi.fn(),
@@ -20,6 +22,8 @@ vi.mock("@/lib/api", () => ({
   EXAMPLE_PROJECT_ID: "example-project",
   isExampleRecording: (id: string) => id === "example-strong" || id === "example-improve",
   ApiError: class ApiError extends Error { constructor(public status: number, public code: string | undefined, message: string) { super(message); } },
+  manageRecording: mocks.manageRecording,
+  getTrash: mocks.getTrash,
   getProjects: mocks.getProjects,
   getExamples: mocks.getExamples,
   getExampleRecording: mocks.getExampleRecording,
@@ -209,4 +213,34 @@ describe("live store API handoff", () => {
     expect(mocks.getProjects).not.toHaveBeenCalled();
   });
 
+});
+
+
+it("removes confirmed deletions from lists and playback caches, preserving the presentation", async () => {
+  const recording = { project_id: "p1", recording_id: "r1", created_at: "2025-01-02T00:00:00Z", status: "COMPLETE" as const, revision: 3 };
+  mocks.getProjectRecordings.mockResolvedValue({ items: [recording] });
+  mocks.getDownloadUrl.mockResolvedValue({ download_url: "https://example.test/audio" });
+  mocks.manageRecording.mockRejectedValueOnce(new Error("Conflict")).mockResolvedValueOnce({ ...recording, status: "DELETED" });
+  const { LiveProvider, useAppStore } = await import("@/lib/live-store");
+  function Probe() {
+    const store = useAppStore();
+    return <>
+      <output data-testid="count">{store.recordings.filter((r) => r.recording_id === "r1").length}</output>
+      <output data-testid="projects">{store.projects.length}</output>
+      <output data-testid="audio">{store.audioUrls.r1 ?? "none"}</output>
+      <button onClick={() => void store.loadAudio("r1")}>Play</button>
+      <button onClick={() => void store.manageRecording(recording, "delete").catch(() => {})}>Delete</button>
+    </>;
+  }
+  render(<LiveProvider><Probe /></LiveProvider>);
+  await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("1"));
+  fireEvent.click(screen.getByText("Play"));
+  await waitFor(() => expect(screen.getByTestId("audio").textContent).toBe("https://example.test/audio"));
+  fireEvent.click(screen.getByText("Delete"));
+  await waitFor(() => expect(mocks.manageRecording).toHaveBeenCalledTimes(1));
+  expect(screen.getByTestId("count").textContent).toBe("1");
+  fireEvent.click(screen.getByText("Delete"));
+  await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("0"));
+  expect(screen.getByTestId("audio").textContent).toBe("none");
+  expect(Number(screen.getByTestId("projects").textContent)).toBeGreaterThan(0);
 });

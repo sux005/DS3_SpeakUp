@@ -54,7 +54,7 @@ Set `NEXT_PUBLIC_SPEAKUP_AWS_STREAMING=1` at build time after deploying the AWS 
 
 The live text and pace are provisional, and the recorder can still save and submit a take if the stream fails. The scored review uses the submitted audio and the backend's timed transcript. Live filler counts are omitted.
 
-In live mode, the page makes read-only `/session`, `/projects`, `/account/limits`, and existing-recording requests to load account data. Recorder interactions add no SpeakUp API requests. **Start presentation with audio** is the explicit write boundary on both the home form and the live New attempt page: it creates a project when needed, reserves an upload, and PUTs the audio to the signed S3 URL. In demo mode, submission saves to the browser preview rather than AWS.
+In live mode, the page makes read-only `/session`, `/projects`, `/account/limits`, and existing-recording requests to load account data. Recorder interactions add no SpeakUp API requests. **Score Audio** is the explicit write boundary on both the home form and the live New attempt page: it creates a project when needed, reserves an upload, and PUTs the audio to the signed S3 URL. In demo mode, submission saves to the browser preview rather than AWS.
 
 The development API contract supports `/recordings/{recordingId}/review` with Bedrock categories and anchored moments when coaching is enabled. The frontend reads the transcript, analysis, and feedback artifacts if that route returns 404; the feedback artifact also includes the structured coaching fields. This response has not been verified through an authenticated browser flow against the deployed stack. A local guest session uses a process-local signing secret unless `SPEAKUP_DEV_GUEST_SECRET` is set, so restarting or reloading the development server may start a new guest session.
 
@@ -90,7 +90,7 @@ The live-mode suite builds the app with `NEXT_PUBLIC_SPEAKUP_API_URL=/api/speaku
 npm run test:e2e:live
 ```
 
-This command runs a production build first, then `e2e/live-api-flow.spec.ts` on port 3103. The suite checks that recorder selection causes no additional API requests or writes before **Start presentation with audio**. It also covers project creation, signed upload, processing-to-complete transitions, reload during processing, transcript/metrics/feedback rendering (including nullable feedback and the deployed API artifact fallback), failed processing, and a 429 rate-limit response. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when a compatible Chromium browser is not installed.
+This command runs a production build first, then `e2e/live-api-flow.spec.ts` on port 3103. The suite checks that recorder selection causes no additional API requests or writes before **Score Audio**. It also covers project creation, signed upload, processing-to-complete transitions, reload during processing, transcript/metrics/feedback rendering (including nullable feedback and the deployed API artifact fallback), failed processing, and a 429 rate-limit response. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when a compatible Chromium browser is not installed.
 
 The demo browser suite uses a mocked microphone to check the start and resume countdowns, Pause / Resume, and local preview. Unit tests also cover cancelling or stopping during the resume countdown, transcript continuity, the active-time limit, and browser pause/resume errors. These checks do not verify a physical input device, browser speech-service latency, or a deployed upload.
 
@@ -100,7 +100,7 @@ The home page keeps its heading and controls visible while the presentations sec
 
 ## Try the flow
 
-1. On the home page, choose **New presentation** and upload or record audio. A title is optional; the presentation is created only when you choose **Start presentation with audio** in live mode. You can also open the seeded [Demo Day presentation](http://localhost:3000/projects/project-demo-day).
+1. On the home page, choose **New presentation** and upload or record audio. A title is optional; the presentation is created only when you choose **Score Audio** in live mode. You can also open the seeded [Demo Day presentation](http://localhost:3000/projects/project-demo-day).
 2. For another attempt in an existing presentation, choose **New attempt**. Preview or discard the audio before starting the demo processing flow.
 3. Watch the recording move through simulated processing stages, then open its review. The local recording can be played during this browser session.
 4. The seeded [sample review](http://localhost:3000/recordings/8f2d9305-51f8-5ea1-9dbf-d5fc94b87f08) shows a real 2-minute demo talk: its transcript, timeline markers, scores and summary (see [Results page](#results-page)). Those artifacts belong only to that recording. New recordings show no invented scores.
@@ -257,3 +257,30 @@ The seeded review uses `data/demo/` (see [Demo audio](#demo-audio)).
 `data/transcript.json`, `data/analysis.json` and `data/feedback.json` remain as short
 API payload examples and test fixtures; the app no longer shows them. `data/feedback.json`
 was written for that short example, so the demo clip has no coaching.
+
+## Recording management
+
+Presentation history offers Delete for eligible saved takes. Its confirmation
+shows the configured recovery period. Trash is linked from My presentations
+and is also available at `/trash`. It shows the server's recovery deadline,
+supports pagination and restore, and requires typing the recording ID before
+permanent deletion. A pending purge remains visible for retry. Curated shared
+examples are read-only. Attempt numbers follow the remaining visible history;
+restoring a take repositions it by its original creation time.
+
+Regular presentations have an optional description (up to 2,000 characters),
+displayed as text on their history page. Warm-ups keep their generated
+descriptions. Score Audio submits the take for transcription, measurements
+and feedback. Takes under 60 seconds of speaking time remain Not scored.
+
+Local sample mode persists deletion and restoration in this browser without
+AWS requests. Locally recorded audio URLs last for the current tab session,
+as before, so restoration after a browser refresh may have no audio preview.
+Recorded demo takes can still be restored in history. Permanent deletion
+removes their local review data as well.
+
+Hosted Trash requires the new authenticated API route and metadata contract.
+Deploy the API ZIP and updated template first, then deploy this frontend using
+the existing Production API and Cognito settings. Until the backend update,
+Trash reports a load failure with retry. See `infra/README.md` and
+`docs/aws-payload-api.md` for the backend handoff.

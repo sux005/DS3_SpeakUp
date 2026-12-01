@@ -244,7 +244,7 @@ describe("home and project routes", () => {
   it.each([
     ["COMPLETE", "Take 01 is recorded", "Review take 01"],
     ["FAILED", "Take 01 failed", null],
-    ["DELETED", "Take 01 was removed", null],
+    ["DELETED", "0 attempts", null],
   ] as const)("describes a %s latest attempt honestly", (status, note, action) => {
     harness.store.recordings = [recording("recording-1", status)];
     render(<Home />);
@@ -303,7 +303,7 @@ describe("home and project routes", () => {
     fireEvent.change(screen.getByPlaceholderText("Defaults to today’s date"), { target: { value: "  Talk  " } });
     expect(harness.store.createProject).not.toHaveBeenCalled();
     expect(harness.store.createRecording).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Start presentation with audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
     expect(harness.store.createProject).toHaveBeenCalledWith("Talk", "");
     await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalled());
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/created-recording/analyzing"));
@@ -401,7 +401,7 @@ describe("home and project routes", () => {
       .mockReturnValue("retry-recording");
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
-    const submit = screen.getByRole("button", { name: "Start presentation with audio" });
+    const submit = screen.getByRole("button", { name: "Score Audio" });
     fireEvent.click(submit);
     await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(1));
     fireEvent.click(submit);
@@ -440,7 +440,8 @@ describe("home and project routes", () => {
     expect(screen.queryByText("Processing…")).toBeNull();
     expect(screen.queryByText("Status →")).toBeNull();
     expect(screen.getByText("The recording could not be transcribed.")).toBeTruthy();
-    expect(screen.getAllByText("Removed")).toHaveLength(2);
+    expect(screen.queryByText("Removed")).toBeNull();
+    expect(screen.getByText("1 attempt · Created Jan 1, 2025")).toBeTruthy();
   });
 
   it("handles missing projects on project and new-attempt routes", () => {
@@ -631,4 +632,18 @@ describe("results route", () => {
     render(<ResultsPage />);
     expect(screen.getByText("This recording is not ready yet.")).toBeTruthy();
   });
+});
+
+it("keeps the optional description and take after failure and reuses the presentation on retry", async () => {
+  harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed"));
+  render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+  fireEvent.change(screen.getByLabelText("Description (optional)"), { target: { value: "My practice goals" } });
+  fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
+  await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(1));
+  expect(harness.store.createProject).toHaveBeenCalledWith(expect.any(String), "My practice goals");
+  expect((screen.getByLabelText("Description (optional)") as HTMLTextAreaElement).value).toBe("My practice goals");
+  fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
+  await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(2));
+  expect(harness.store.createProject).toHaveBeenCalledTimes(1);
 });

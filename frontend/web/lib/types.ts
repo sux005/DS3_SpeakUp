@@ -57,6 +57,10 @@ export type SummaryMetrics = {
 };
 
 export type Recording = {
+  revision?: number;
+  deleted_at?: string;
+  recovery_until?: string;
+  status_before_delete?: RecordingStatus;
   project_id: string;
   recording_id: string;
   created_at: string;

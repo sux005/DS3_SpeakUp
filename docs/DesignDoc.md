@@ -217,7 +217,7 @@ status column notes any related work that already exists.
 | --- | --- |
 | AWS live transcription while recording | Built; not deployed or verified ([rollout plan](live-transcription-rollout.md)) |
 | Visual redesign with a guided first-visit walkthrough | In progress on a separate branch; not deployed |
-| Deleting and restoring a recording | API routes deployed (30-day recovery, then purge); no interface yet, and not tested against the live API |
+| Deleting and restoring a recording | Delete, Trash, restore and typed-confirmation purge UI implemented on the recording-management branch. New paginated Trash route requires API/template deployment; live deletion/recovery verification remains pending |
 | Deleting a presentation or an account (with its data) | Planned; needs new backend routes and permissions |
 | Marking attempts scored by different analysis versions | Deferred; the API does not yet report the analysis version to the browser |
 | Production stack with required MFA | Defined in the templates; not deployed |
@@ -262,7 +262,7 @@ See [frontend modes](../frontend/web/README.md) and the
 ### Recording workflow
 
 1. **Capture and reserve.** The browser records or selects audio locally. On
-   **Start presentation with audio**, it creates a project if needed, calculates
+   **Score Audio**, it creates a project if needed, calculates
    the file's SHA-256 and length, and calls `POST /uploads`. The API reserves an
    owner-scoped recording and returns a short-lived, checksum-bound S3 PUT URL.
 2. **Upload and admit.** The browser sends the unchanged original directly to
