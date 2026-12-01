@@ -25,7 +25,7 @@ export const rubric: RubricMetric[] = [
     key: "speaking_rate",
     title: "Speaking rate",
     unit: "words per minute (WPM)",
-    measures: "How many words you say per minute of speaking, not counting pauses.",
+    measures: "Your speaking pace across the talk, including natural pauses between words: words spoken (fillers like um aren’t counted) divided by the time from your first word to your last. Time while the recorder is paused isn’t part of the recording.",
     bands: [
       { score: 4, range: "135–155 WPM" },
       { score: 3, range: "120–135 or 155–170 WPM" },
@@ -34,7 +34,7 @@ export const rubric: RubricMetric[] = [
       { score: 0, range: "Under 90 or over 200 WPM" },
     ],
     tips: [
-      "Your pace is far from the target. Mark two spots in your script to check your speed, and practise one minute at a time.",
+      "Your pace is far from the target. Mark two spots in your script to check your speed, and practice one minute at a time.",
       "Your pace is well off the target. Practise with a timer and aim for about 145 words in one minute.",
       "Your pace is noticeably off. Try reading one paragraph aloud against a timer and adjust.",
       "You're close to the target pace. Small adjustments on your longest sections will get you there.",
@@ -56,7 +56,7 @@ export const rubric: RubricMetric[] = [
     tips: [
       "Fillers are frequent. Click the highlighted fillers in the transcript or on the timeline to hear where they happen, then try a silent pause there instead.",
       "Fillers come up often. Notice whether they cluster at the start of sentences, and pause before you start speaking.",
-      "Some fillers. Pick the spot with the most highlighted fillers and practise just that part.",
+      "Some fillers. Pick the spot with the most highlighted fillers and practice just that part.",
       "A few fillers. Replace the remaining ones with a short pause.",
       "Very few fillers. Nice work.",
     ],

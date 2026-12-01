@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { buttonClass } from "@/components/Button";
 import { useAuth } from "@/lib/auth";
 import { liveFeedback } from "@/lib/live-feedback";
@@ -8,6 +9,9 @@ import { startLiveTranscription, type LiveTranscriptionController } from "@/lib/
 import { UNSAVED_RECORDING_WARNING, holdUnsavedRecording } from "@/lib/unsaved-recording";
 
 export type RecorderStatus = "idle" | "countdown" | "recording" | "paused" | "ready";
+/** What went wrong, so a page can respond without parsing the message. */
+export type RecorderErrorKind = "file" | "microphone" | "control" | "submit";
+export type RecorderError = { kind: RecorderErrorKind; message: string };
 /**
  * What a page reports after onSubmit: "saved" once the take is confirmed saved,
  * or "cancelled" when the person backed out (for example by closing sign-in).
@@ -39,6 +43,8 @@ type RecorderUploaderProps = {
   submitLabel?: string;
   /** Lets the page react (for example the mascot) as recording starts and audio is ready. */
   onStatusChange?: (status: RecorderStatus) => void;
+  /** Lets the page react to the current error (null when there is none). The message itself is still shown here. */
+  onErrorChange?: (error: RecorderError | null) => void;
   disabled?: boolean;
   live?: boolean;
   /** Show the "Upload audio" control. The practice speech turns it off so people speak live. */
@@ -73,7 +79,7 @@ const joinTranscript = (left: string, right: string) => [left.trim(), right.trim
 // Pace colours follow the theme on ordinary cards and keep the night palette on
 // forest panels (data-surface="dark"), where the recorder also appears.
 const paceColors = {
-  below: { stroke: "stroke-rust on-dark:stroke-peach", text: "text-rust on-dark:text-peach", marker: "bg-rust ring-rust on-dark:bg-peach on-dark:ring-peach" },
+  below: { stroke: "stroke-rust on-dark:stroke-amber", text: "text-rust on-dark:text-amber", marker: "bg-rust ring-rust on-dark:bg-amber on-dark:ring-amber" },
   target: { stroke: "stroke-teal on-dark:stroke-mint", text: "text-teal on-dark:text-mint", marker: "bg-teal ring-teal on-dark:bg-mint on-dark:ring-mint" },
   above: { stroke: "stroke-violet on-dark:stroke-rose", text: "text-violet on-dark:text-rose", marker: "bg-violet ring-violet on-dark:bg-rose on-dark:ring-rose" },
 };
@@ -109,7 +115,7 @@ function PaceTrend({ samples }: { samples: PaceSample[] }) {
         </svg>
         <div className="mt-1 flex justify-between font-mono text-xs text-muted on-dark:text-mint/80" aria-hidden="true"><span>{formatDuration(first.second)}</span><span>Time →</span><span>{formatDuration(last.second)}</span></div>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-teal on-dark:text-mint"><span><span className={`mr-1 ${paceColors.below.text}`}>●</span>Below</span><span><span className={`mr-1 ${paceColors.target.text}`}>●</span>Target</span><span><span className={`mr-1 ${paceColors.above.text}`}>●</span>Above</span></div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-teal on-dark:text-mint"><span><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-full bg-current ${paceColors.below.text}`} />Below</span><span><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-full bg-current ${paceColors.target.text}`} />Target</span><span><span aria-hidden="true" className={`mr-1.5 inline-block size-2 rounded-full bg-current ${paceColors.above.text}`} />Above</span></div>
     </div>
   );
 }
@@ -121,13 +127,14 @@ function extensionFor(file: File | Blob) {
   return "wav";
 }
 
-function recordingStartMessage(error: unknown) {
+// Only suggest uploading where the upload control exists (the practice speech has none).
+function recordingStartMessage(error: unknown, canUpload: boolean) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone permission was denied. Allow access in your browser and try again.";
   if (name === "NotReadableError" || name === "AbortError") return "The microphone is unavailable or in use. Check your input device and try again.";
   if (name === "InvalidStateError") return "The microphone disconnected before recording began. Check your input device and try again.";
-  if (name === "NotSupportedError") return "This browser could not start audio recording. Try another browser or upload a file.";
-  return "Recording could not start. Check your microphone and try again, or upload a file.";
+  if (name === "NotSupportedError") return `This browser could not start audio recording. Try another browser${canUpload ? " or upload a file" : ""}.`;
+  return `Recording could not start. Check your microphone and try again${canUpload ? ", or upload a file" : ""}.`;
 }
 
 export function RecorderUploader({
@@ -136,6 +143,7 @@ export function RecorderUploader({
   onSubmit,
   submitLabel = "Analyze demo recording",
   onStatusChange,
+  onErrorChange,
   disabled = false,
   live = false,
   allowUpload = true,
@@ -170,6 +178,12 @@ export function RecorderUploader({
   const [elapsed, setElapsed] = useState(0);
   const [paceHistory, setPaceHistory] = useState<PaceSample[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<RecorderErrorKind>("submit");
+  // Show an error message and remember what kind of problem it was.
+  const fail = (kind: RecorderErrorKind, message: string) => {
+    setErrorKind(kind);
+    setError(message);
+  };
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const previewUrlRef = useRef<string | null>(null);
@@ -200,6 +214,10 @@ export function RecorderUploader({
   const transcriptionEnabledRef = useRef(false);
   const countdownTimerRef = useRef<number | null>(null);
   const pendingRef = useRef(false);
+  // Each microphone request gets a number; cancelling bumps it, so a late answer is ignored.
+  const openAttemptRef = useRef(0);
+  // True once the microphone has been opening long enough that the permission prompt may be waiting.
+  const [slowMicrophone, setSlowMicrophone] = useState(false);
   const mountedRef = useRef(true);
   const confirmationDialogRef = useRef<HTMLDialogElement>(null);
 
@@ -234,6 +252,9 @@ export function RecorderUploader({
   useEffect(() => {
     onStatusChange?.(status);
   }, [onStatusChange, status]);
+  useEffect(() => {
+    onErrorChange?.(error ? { kind: errorKind, message: error } : null);
+  }, [onErrorChange, error, errorKind]);
 
   useEffect(() => {
     const analyser = analyserRef.current;
@@ -453,7 +474,7 @@ export function RecorderUploader({
 
   function validate(blob: Blob) {
     if (blob.size > maxAudioBytes) {
-      setError(`That file is too large. Choose audio under ${Math.round(maxAudioBytes / 1024 / 1024)} MB.`);
+      fail("file", `That file is too large. Choose audio under ${Math.round(maxAudioBytes / 1024 / 1024)} MB.`);
       return false;
     }
     return true;
@@ -466,7 +487,7 @@ export function RecorderUploader({
     if (!file) return;
     if (!/^audio\/(wav|x-wav|mpeg|mp3|mp4|webm|ogg)$/.test(file.type) &&
         !/\.(wav|mp3|m4a|webm)$/i.test(file.name)) {
-      setError("Choose a WAV, MP3, M4A, or WebM audio file.");
+      fail("file", "Choose a WAV, MP3, M4A, or WebM audio file.");
       return;
     }
     if (!validate(file)) return;
@@ -564,21 +585,23 @@ export function RecorderUploader({
   }
 
   async function startRecording() {
-    // The record button is disabled while the microphone opens, which would drop focus.
+    // The record button turns into Cancel while the microphone opens; focus stays on it.
     if (document.activeElement === recordButtonRef.current) pendingFocusRef.current = "record";
     if (pendingRef.current || recording) return;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError("This browser does not support microphone recording. Upload an audio file instead.");
+      fail("microphone", allowUpload ? "This browser does not support microphone recording. Upload an audio file instead." : "This browser does not support microphone recording. Try another browser.");
       return;
     }
     pendingRef.current = true;
     setPreparing(true);
+    const attempt = ++openAttemptRef.current;
     let microphoneReady = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       microphoneReady = true;
-      if (!mountedRef.current) {
+      // Cancelled while the browser was asking, or the recorder went away: release the microphone.
+      if (attempt !== openAttemptRef.current || !mountedRef.current) {
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
@@ -627,7 +650,7 @@ export function RecorderUploader({
             recorderRef.current = null;
             pendingRef.current = false;
             stopMeter();
-            setError(recordingStartMessage(startError));
+            fail("microphone", recordingStartMessage(startError, allowUpload));
             return;
           }
           startedAtRef.current = Date.now();
@@ -650,6 +673,7 @@ export function RecorderUploader({
       };
       tick(3);
     } catch (error) {
+      if (attempt !== openAttemptRef.current) return;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       recorderRef.current = null;
@@ -658,10 +682,28 @@ export function RecorderUploader({
       setPreparing(false);
       setCountdown(null);
       setRecording(false);
-      setError(error instanceof DOMException || microphoneReady
-        ? recordingStartMessage(error)
-        : "Microphone access was unavailable. Check the browser permission or upload a file instead.");
+      fail("microphone", error instanceof DOMException || microphoneReady
+        ? recordingStartMessage(error, allowUpload)
+        : `Microphone access was unavailable. Check the browser permission${allowUpload ? " or upload a file instead" : " and try again"}.`);
     }
+  }
+
+  // After a few seconds of opening, the browser's permission prompt is probably waiting.
+  useEffect(() => {
+    if (!preparing) return;
+    const timer = window.setTimeout(() => setSlowMicrophone(true), 4000);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowMicrophone(false);
+    };
+  }, [preparing]);
+
+  // Backs out of a microphone request the person hasn't answered (or wants to abandon).
+  function cancelOpening() {
+    openAttemptRef.current += 1;
+    pendingRef.current = false;
+    setPreparing(false);
+    pendingFocusRef.current = "record";
   }
 
   function stopRecording() {
@@ -674,7 +716,7 @@ export function RecorderUploader({
     try {
       recorder.pause();
     } catch {
-      setError("Recording could not be paused. Try again or stop this take.");
+      fail("control", "Recording could not be paused. Try again or stop this take.");
       return;
     }
     pausedAtRef.current = Date.now();
@@ -718,7 +760,7 @@ export function RecorderUploader({
     try {
       recorder.resume();
     } catch {
-      setError("Recording could not resume. You can stop and keep this take.");
+      fail("control", "Recording could not resume. You can stop and keep this take.");
       return;
     }
     totalPausedMsRef.current += Date.now() - (pausedAtRef.current ?? Date.now());
@@ -810,7 +852,9 @@ export function RecorderUploader({
       // Submit was disabled while waiting (for example behind sign-in), so focus fell to the page.
       else pendingFocusRef.current = "submit";
     } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
+      fail("submit", submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
+      // Submit was disabled while it ran; return focus to it so the next try is one key away.
+      pendingFocusRef.current = "submit";
     } finally {
       setSubmitting(false);
     }
@@ -893,10 +937,10 @@ export function RecorderUploader({
   const showLivePanels = Boolean(recording || finalTranscript || interimTranscript || transcriptNotice);
   const statusText = recording
     ? `${paused ? "PAUSED" : "RECORDING"} ${formatDuration(elapsed)} / ${formatDuration(maxAudioDurationSeconds)}`
-    : preparing ? "OPENING MICROPHONE"
+    : preparing ? (slowMicrophone ? "WAITING FOR MICROPHONE PERMISSION · Check your browser’s prompt, or Cancel" : "OPENING MICROPHONE")
     : recordedAudio ? `RECORDED · ${formatDuration(elapsed)}`
     : selected ? `SELECTED · ${filename}${fileSeconds !== null ? ` · ${formatDuration(fileSeconds)}` : ""}`
-    : live ? "READY TO ANALYZE · Saved audio uploads on submit" : "DEMO ONLY · Nothing is sent to AWS";
+    : live ? "READY TO RECORD · Nothing uploads until you submit" : "DEMO ONLY · Nothing is sent to AWS";
 
   const livePanels = (withNotice: boolean) => (
         <section className="flex min-w-0 flex-col gap-3" aria-label="Live transcript">
@@ -906,22 +950,22 @@ export function RecorderUploader({
               {paused ? "PAUSED" : recording ? "LIVE" : "RECORDED"}
             </span>
           </div>
-          <div className="overflow-hidden rounded-2xl border-2 border-line on-dark:border-night-line">
+          <div className="overflow-hidden rounded-lg border-2 border-line on-dark:border-night-line">
             <div className="flex min-h-28 flex-col gap-2 bg-pale px-4 py-3 sm:flex-row sm:gap-4 on-dark:bg-night-soft">
-              <span className="w-24 shrink-0 pt-1 font-mono text-xs text-rust on-dark:text-peach">
+              <span className="w-24 shrink-0 pt-1 font-mono text-xs text-rust on-dark:text-amber">
                 {formatDuration(elapsed)} · {paused ? "PAUSED" : recording ? "LIVE" : "CAPTURED"}
               </span>
-              <p className="min-w-0 whitespace-pre-wrap text-[17px] leading-relaxed text-ink on-dark:text-mint" aria-live="polite">
+              <p className="min-w-0 whitespace-pre-wrap text-[17px] leading-relaxed text-ink on-dark:text-cream" aria-live="polite">
                 {finalTranscript || interimTranscript ? <>{finalTranscript}{finalTranscript && interimTranscript ? " " : ""}<span className="text-muted on-dark:text-cream/65">{interimTranscript}</span></> : paused ? "Recording paused." : recording ? "Listening for speech…" : "No live words were captured."}
               </p>
             </div>
           </div>
-          <div className="rounded-xl border-2 border-line bg-pale p-4 on-dark:border-night-line on-dark:bg-night-soft" aria-label="Live speaking pace">
+          <div className="rounded-md border-2 border-line bg-pale p-4 on-dark:border-night-line on-dark:bg-night-soft" aria-label="Live speaking pace">
             <p className="font-mono text-xs uppercase text-teal on-dark:text-mint">Speaking pace · live estimate</p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="font-display text-3xl font-bold text-ink on-dark:text-cream" aria-label={feedback.pace === null ? "Pace estimate unavailable" : `Estimated pace ${feedback.pace} words per minute`}>{feedback.pace ?? "—"} <span className="font-sans text-sm font-normal">WPM</span></p>
+              <p className="text-3xl font-bold text-ink tabular-nums on-dark:text-cream" aria-label={feedback.pace === null ? "Pace estimate unavailable" : `Estimated pace ${feedback.pace} words per minute`}>{feedback.pace ?? "—"} <span className="font-sans text-sm font-normal">WPM</span></p>
               <p className="text-sm text-teal on-dark:text-mint" aria-live="polite">{paceText}</p>
-              {feedback.pace !== null && elapsed < 15 && <span className="rounded-full border border-rust/50 px-2 py-0.5 font-mono text-xs text-rust on-dark:border-peach/50 on-dark:text-peach">EARLY ESTIMATE</span>}
+              {feedback.pace !== null && elapsed < 15 && <span className="rounded-full border border-rust/50 px-2 py-0.5 font-mono text-xs text-rust on-dark:border-amber/50 on-dark:text-amber">EARLY ESTIMATE</span>}
             </div>
             <div className="mt-5 px-2" role="img" aria-label={feedback.pace === null ? "Pace scale from 80 to 200 words per minute; target is 135 to 155; waiting for an estimate" : `Pace scale from 80 to 200 words per minute; target is 135 to 155; current estimate is ${feedback.pace}`}>
               <div className="relative h-4 rounded-full bg-line on-dark:bg-night-line">
@@ -933,25 +977,27 @@ export function RecorderUploader({
             </div>
             <PaceTrend samples={paceHistory} />
           </div>
-          {withNotice && transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
+          {withNotice && transcriptNotice && <p className="text-sm text-rust on-dark:text-amber" role="status">{transcriptNotice}</p>}
           <p className="text-xs text-muted on-dark:text-cream/70">This pace estimate includes words still changing in your browser. Your scored review uses the submitted audio.</p>
         </section>
   );
 
   return (
-    <section className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
+    <section data-tour="recorder" className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
       {/* Each control sits with the limits that apply to it. Once audio is ready,
           these move below the preview as secondary actions. */}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
-          <button ref={recordButtonRef} type="button" className={buttonClass("accent")} disabled={submitting || disabled || preparing} onClick={recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
-            {preparing ? "Opening microphone…" : recording ? "■ Stop recording" : countdown !== null ? "Cancel countdown" : "● Record audio"}
+          {/* While the microphone opens this same button becomes Cancel, so it keeps focus
+              and offers a way out if the browser's permission prompt goes unanswered. */}
+          <button ref={recordButtonRef} type="button" data-tour="record" className={`${buttonClass("accent")}`} disabled={submitting || disabled} onClick={preparing ? cancelOpening : recording ? stopRecording : countdown !== null ? cancelCountdown : startRecording}>
+            {preparing ? "Cancel microphone" : recording ? <><Icon name="stop" />Stop recording</> : countdown !== null ? "Cancel countdown" : <><Icon name="record" />Record audio</>}
           </button>
-          {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? "▶ Resume recording" : "Ⅱ Pause recording"}</button>}
+          {recording && <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={resuming ? cancelCountdown : paused ? resumeRecording : pauseRecording}>{resuming ? "Cancel countdown" : paused ? <><Icon name="play" />Resume recording</> : <><Icon name="pause" />Pause recording</>}</button>}
         </div>
         {allowUpload && <div className="flex flex-col items-start gap-2">
-          <label className={buttonClass("secondary")}>
-            ↑ Upload audio
+          <label data-tour="upload" className={`${buttonClass("secondary")} has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-55`}>
+            <Icon name="upload" />Upload audio
             <input
               type="file"
               accept=".wav,.mp3,.m4a,.webm,audio/*"
@@ -966,39 +1012,42 @@ export function RecorderUploader({
           <p className={hint}>WAV, MP3, M4A or WebM, up to {maxMegabytes} MB.</p>
         </div>}
       </div>}
+      {/* Before audio is ready, an error sits right under the control that caused it. */}
+      {!readyLayout && error && <p className="text-sm font-semibold text-rust on-dark:text-amber" role="alert">{error}</p>}
 
       {awsStreamingEnabled && user && (
         <p className={hint}>While you record, Amazon Transcribe receives microphone audio for live text and pace.</p>
       )}
 
       {confirming && (
-        <dialog ref={confirmationDialogRef} onClose={closeConfirmation} onCancel={closeConfirmation} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" className="m-auto w-[min(92vw,28rem)] rounded-2xl border-2 border-outline bg-card p-6 text-ink shadow-xl backdrop:bg-night/70">
+        <dialog ref={confirmationDialogRef} onClose={closeConfirmation} onCancel={closeConfirmation} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" data-surface="dark" className="frame-panel m-auto w-[min(92vw,28rem)] rounded-md p-6 shadow-xl backdrop:bg-night/70">
           <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : confirming === "replace" ? "Replace this recording?" : "Record again?"}</h3>
-          <p id="confirm-take-description" className="mt-2 text-sm text-muted">
+          <p id="confirm-take-description" className="mt-2 text-[15px] text-cream/85">
             {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered."
               : confirming === "replace" ? `Your recording will be replaced by ${pendingFile?.name ?? "the chosen file"} and cannot be recovered.`
               : "Your current recording will be replaced when the new recording starts and cannot be recovered."}
           </p>
           {confirming === "record-again" && (
-            <label className="mt-5 flex w-fit items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-teal" />
+            <label className="mt-5 flex min-h-11 w-fit items-center gap-2 text-sm text-cream/85">
+              <input type="checkbox" checked={doNotShowAgain} onChange={(event) => setDoNotShowAgain(event.target.checked)} className="size-4 accent-amber" />
               Don’t show again
             </label>
           )}
-          <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <button ref={keepTakeButtonRef} type="button" className={buttonClass("secondary")} onClick={closeConfirmation}>Keep this take</button>
+          {/* Keeping the take is the safe, highlighted choice; the irreversible one is quieter. Stacked on phones. */}
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
+            <button ref={keepTakeButtonRef} type="button" className={buttonClass("primary")} onClick={closeConfirmation}>Keep this take</button>
             {confirming === "discard"
-              ? <button type="button" className={buttonClass("accent")} onClick={confirmDiscard}>Discard recording</button>
+              ? <button type="button" className={buttonClass("quiet")} onClick={confirmDiscard}>Discard recording</button>
               : confirming === "replace"
-                ? <button type="button" className={buttonClass("accent")} onClick={confirmReplace}>Replace recording</button>
-                : <button type="button" className={buttonClass("accent")} onClick={confirmNewRecording}>Record again</button>}
+                ? <button type="button" className={buttonClass("quiet")} onClick={confirmReplace}>Replace recording</button>
+                : <button type="button" className={buttonClass("quiet")} onClick={confirmNewRecording}>Record again</button>}
           </div>
         </dialog>
       )}
 
       {countdown !== null && (
-        <div className="flex items-center gap-4 rounded-2xl border-2 border-peach bg-pale px-5 py-4 text-ink on-dark:bg-night-soft on-dark:text-cream" role="status" aria-live="assertive">
-          <span className="font-display text-6xl font-bold text-rust on-dark:text-peach" aria-hidden="true">{countdown}</span>
+        <div className="flex items-center gap-4 rounded-lg border-2 border-amber bg-pale px-5 py-4 text-ink on-dark:bg-night-soft on-dark:text-cream" role="status" aria-live="assertive">
+          <span className="font-display text-6xl font-bold text-rust on-dark:text-amber" aria-hidden="true">{countdown}</span>
           <span>Recording {resuming ? "resumes" : "starts"} in {countdown}…</span>
         </div>
       )}
@@ -1018,11 +1067,12 @@ export function RecorderUploader({
           </div>
         </div>
       )}
-      {countdown === null && <p className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
+      {/* With nothing recorded or chosen, an error replaces the "ready" line instead of contradicting it. */}
+      {countdown === null && !(error && !selected && !recording && !preparing) && <p data-tour="recorder-status" className="flex items-center gap-2 font-mono text-sm text-teal on-dark:text-mint" aria-live="polite">
         {recording && !paused && <span aria-hidden="true" className="recording-dot size-2.5 shrink-0 rounded-full bg-[#ff6b5e]" />}
         <span>{statusText}</span>
       </p>}
-      {error && <p className="text-sm font-semibold text-rust on-dark:text-peach" role="alert">{error}</p>}
+      {readyLayout && error && <p className="text-sm font-semibold text-rust on-dark:text-amber" role="alert">{error}</p>}
 
       {/* Ready: the take, then the one main action, then the ways to change it. */}
       {selected && (
@@ -1040,11 +1090,11 @@ export function RecorderUploader({
           {readyLayout && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={buttonClass("secondary")} disabled={submitting || disabled} onClick={recordedAudio ? requestRecordAgain : startRecording}>
-                {recordedAudio ? "● Record again" : "● Record instead"}
+                {recordedAudio ? <><Icon name="record" />Record again</> : <><Icon name="record" />Record instead</>}
               </button>
               {allowUpload && (
-                <label className={buttonClass("secondary")}>
-                  ↑ Replace audio
+                <label className={`${buttonClass("secondary")} has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-55`}>
+                  <Icon name="upload" />Replace audio
                   <input
                     type="file"
                     accept=".wav,.mp3,.m4a,.webm,audio/*"
@@ -1069,8 +1119,8 @@ export function RecorderUploader({
           below the actions, since the scored review uses the submitted audio. */}
       {showLivePanels && (recording ? livePanels(true) : (
         <>
-          {transcriptNotice && <p className="text-sm text-rust on-dark:text-peach" role="status">{transcriptNotice}</p>}
-          <details className="rounded-xl border-2 border-line px-4 py-3 on-dark:border-night-line">
+          {transcriptNotice && <p className="text-sm text-rust on-dark:text-amber" role="status">{transcriptNotice}</p>}
+          <details className="rounded-md border-2 border-line px-4 py-3 on-dark:border-night-line">
             <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink on-dark:text-cream">Live transcript and pace estimate</summary>
             <div className="mt-3">{livePanels(false)}</div>
           </details>

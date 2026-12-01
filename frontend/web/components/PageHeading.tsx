@@ -18,23 +18,26 @@ export function PageHeading({
   title,
   subtitle,
   showBackArrow = true,
+  plainTitle = false,
 }: {
-  crumb: string;
+  crumb?: string;
   crumbHref?: string;
   title: ReactNode;
   subtitle: string;
   showBackArrow?: boolean;
+  /** Use the reading face for a title someone typed, such as a presentation name. */
+  plainTitle?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      {crumbHref ? (
+      {!crumb ? null : crumbHref ? (
         <Link href={crumbHref} className="nav-link w-fit font-mono text-xs text-teal">
           {showBackArrow && "← "}{crumb}
         </Link>
       ) : (
         <p className="font-mono text-xs text-teal">{crumb}</p>
       )}
-      <h1 className="font-display text-4xl font-bold tracking-tight break-words text-ink md:text-[44px] md:leading-[1.1]">{title}</h1>
+      <h1 className={`${plainTitle ? "tracking-tight" : "font-pixel"} text-4xl leading-[1.1] font-bold break-words text-ink md:text-[44px]`}>{title}</h1>
       <p className="max-w-3xl text-[17px] text-muted">{subtitle}</p>
     </div>
   );

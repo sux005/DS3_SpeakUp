@@ -325,7 +325,8 @@ The processor passes the timed items to `score_transcribe_items()` in
 That function calculates:
 
 - transcribed and scored word counts;
-- words per minute;
+- words per minute: words without scored fillers, divided by the span from the
+  first word's start to the last word's end, so natural pauses count as time;
 - scored filler counts and occurrence timestamps;
 - fillers per 100 spoken words;
 - unscored watch words;
