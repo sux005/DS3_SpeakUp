@@ -230,8 +230,8 @@ NEXT_PUBLIC_COGNITO_DOMAIN=<stack>-<id>.auth.us-east-2.amazoncognito.com
 ```
 
 The API only accepts requests from the stack's `CorsAllowedOrigin`
-(`http://localhost:3000` by default), so a hosted copy of the site needs the
-stack redeployed with its URL. Turning on Google sign-in is covered in
+(`http://localhost:3000` by default) and, when set, one `AdditionalCorsAllowedOrigin`.
+A hosted copy of the site needs its exact URL in one of them. Turning on Google sign-in is covered in
 [infra/README.md](infra/README.md#google-sign-in-optional-off-by-default).
 
 The results page plays a demo talk that is not in the repo, because we don't

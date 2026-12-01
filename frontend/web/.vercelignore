@@ -1,0 +1,17 @@
+# Vercel CLI uploads from this folder. Allowlist only what `next build` needs, so
+# local env files (`vercel link` writes a token to .env.local), test output,
+# coverage and private audio never leave this machine.
+/*
+!/app
+!/components
+!/lib
+!/data
+!/public
+!/package.json
+!/package-lock.json
+!/next.config.ts
+!/tsconfig.json
+
+# Demo audio stays local (see README "Demo audio").
+/public/demo
+.DS_Store

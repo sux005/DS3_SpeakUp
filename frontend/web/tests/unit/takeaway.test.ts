@@ -89,7 +89,7 @@ describe("takeaway without coaching", () => {
   });
 
   it("says so when nothing was scored or measured", () => {
-    expect(buildTakeaway(uncoached(), scores(null, null, null)).note).toBe("Record at least 60 seconds of speech to get scores.");
+    expect(buildTakeaway(uncoached(), scores(null, null, null)).note).toBe("Record at least 60 seconds of speaking time to get scores.");
     expect(buildTakeaway(uncoached()).note).toBe("No measurements are available for this recording.");
     expect(lowestScored(scores(null, null, null))).toBeUndefined();
   });
@@ -118,7 +118,7 @@ describe("takeaway with coaching", () => {
 
   it("keeps the measurement note when coaching has no moments and nothing is scored", () => {
     const takeaway = buildTakeaway(coached({ feedback: "Summary." }), scores(null, null, null));
-    expect(takeaway.note).toBe("Record at least 60 seconds of speech to get scores.");
+    expect(takeaway.note).toBe("Record at least 60 seconds of speaking time to get scores.");
   });
 });
 
@@ -134,7 +134,7 @@ describe("next step", () => {
   });
 
   it("asks for more speech when nothing is scored", () => {
-    expect(buildNextStep(uncoached(), scores(null, null, null))).toEqual({ text: "Record at least 60 seconds of speech to get scores and a next step." });
+    expect(buildNextStep(uncoached(), scores(null, null, null))).toEqual({ text: "Record at least 60 seconds of speaking time to get scores and a next step." });
     expect(buildNextStep(uncoached()).source).toBeUndefined();
   });
 });

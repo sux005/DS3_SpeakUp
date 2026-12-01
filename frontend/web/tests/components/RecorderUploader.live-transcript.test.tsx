@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecorderUploader } from "@/components/RecorderUploader";
 import * as auth from "@/lib/auth";
 import * as awsTranscription from "@/lib/live-transcription";
+import { hasUnsavedRecording } from "@/lib/unsaved-recording";
 
 type ResultHandler = (event: {
   resultIndex: number;
@@ -500,12 +501,156 @@ describe("RecorderUploader live transcript", () => {
       fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" }));
     });
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard recording" })));
 
     expect(screen.queryByText(/discard this/)).toBeNull();
     await act(async () => {
       FakeRecognition.instances[0].emitResult("late words", true);
     });
     expect(screen.queryByText(/late words/)).toBeNull();
+  });
+
+  it("asks before discarding a recorded take, and keeps it when cancelled", async () => {
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
+    expect(screen.getByRole("dialog", { name: "Discard this recording?" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep this take" })));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Discard recording" })));
+    expect(screen.queryByLabelText("Preview selected audio")).toBeNull();
+  });
+
+  it("warns before leaving the page with a recording that has not been analyzed", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} /></>);
+    const leave = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+
+    expect(hasUnsavedRecording()).toBe(false);
+    await beginRecording();
+    expect(leave()).toBe(true);
+    expect(hasUnsavedRecording()).toBe(true);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(leave()).toBe(true);
+    expect(hasUnsavedRecording()).toBe(true);
+
+    const link = screen.getByRole("link", { name: "Rubric" });
+    expect(fireEvent.click(link)).toBe(false);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    confirm.mockReturnValue(true);
+    expect(fireEvent.click(link)).toBe(true);
+  });
+
+  describe("browser Back and Forward", () => {
+    // jsdom has no Navigation API; a stand-in dispatches navigate events like Chromium does.
+    const navigateEvent = (navigationType: string, cancelable = true) =>
+      Object.assign(new Event("navigate", { cancelable }), { navigationType });
+    let navigation: EventTarget;
+    beforeEach(() => {
+      navigation = new EventTarget();
+      Object.defineProperty(window, "navigation", { configurable: true, value: navigation });
+    });
+    afterEach(() => Reflect.deleteProperty(window, "navigation"));
+
+    async function recordTake(onSubmit = vi.fn()) {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    }
+
+    it("asks before Back drops an unsaved take, and stays when declined", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      await recordTake();
+      const back = navigateEvent("traverse");
+      navigation.dispatchEvent(back);
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+      expect(back.defaultPrevented).toBe(true);
+      expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+
+      confirm.mockReturnValue(true);
+      const again = navigateEvent("traverse");
+      navigation.dispatchEvent(again);
+      expect(again.defaultPrevented).toBe(false);
+    });
+
+    it("leaves other navigations, uncancellable ones and saved takes alone", async () => {
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const onSubmit = vi.fn().mockResolvedValue("saved");
+      await recordTake(onSubmit);
+      navigation.dispatchEvent(navigateEvent("push"));
+      navigation.dispatchEvent(navigateEvent("traverse", false));
+      expect(confirm).not.toHaveBeenCalled();
+
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+      const back = navigateEvent("traverse");
+      navigation.dispatchEvent(back);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(back.defaultPrevented).toBe(false);
+    });
+  });
+
+  it("stops warning once the recording has been submitted", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const onSubmit = vi.fn().mockResolvedValue("saved");
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} /></>);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(onSubmit).toHaveBeenCalled();
+
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(hasUnsavedRecording()).toBe(false);
+  });
+
+  it("keeps the take and the warning when the submission is cancelled, such as closing sign-in", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const onSubmit = vi.fn().mockResolvedValue("cancelled");
+    render(<><a href="/rubric">Rubric</a><RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} /></>);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+    expect(hasUnsavedRecording()).toBe(true);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Rubric" }))).toBe(false);
+    expect(confirm).toHaveBeenCalled();
+
+    // Submitting again after backing out still works, and a confirmed save ends the warning.
+    onSubmit.mockResolvedValue("saved");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+    expect(hasUnsavedRecording()).toBe(false);
+  });
+
+  it("keeps warning after a failed submission, because the take is still unsaved", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("Upload failed."));
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+    await beginRecording();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" })));
+    expect(screen.getByRole("alert").textContent).toContain("Upload failed.");
+    expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it("continues recording when speech recognition is unavailable", async () => {
@@ -526,6 +671,240 @@ describe("RecorderUploader live transcript", () => {
 
     expect(FakeRecorder.instances[0].state).toBe("recording");
     expect(screen.getByText(/Live transcription stopped/)).toBeTruthy();
+  });
+
+  it("after Stop, puts the preview and one main action before the folded live panels", async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    const { container } = render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} allowUpload onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => FakeRecognition.instances[0].emitResult("an opening line", true));
+    expect(container.querySelector('[data-testid="microphone-level-meter"]')).toBeTruthy();
+    expect(container.querySelector("details")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+
+    // A real status: what was recorded and for how long, not a generated filename.
+    expect(screen.getByText("RECORDED · 00:02")).toBeTruthy();
+    expect(screen.queryByText(/speakup-recording-/)).toBeNull();
+    expect(screen.getByText(/sends this recording|Nothing is sent to AWS/)).toBeTruthy();
+    expect(container.querySelector('[data-testid="microphone-level-meter"]')).toBeNull();
+
+    // Preview, then submit, then the live panels, which start folded.
+    const preview = screen.getByLabelText("Preview selected audio");
+    const submit = screen.getByRole("button", { name: "Analyze demo recording" });
+    const panels = container.querySelector("details")!;
+    expect(panels.open).toBe(false);
+    expect(panels.textContent).toContain("an opening line");
+    expect(preview.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(submit.compareDocumentPosition(panels) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: "nearest" }));
+
+    // Submit is the only orange button; changing the take is secondary.
+    const orange = screen.getAllByRole("button").filter((button) => button.className.includes("bg-peach"));
+    expect(orange).toEqual([submit]);
+    for (const name of ["● Record again", "Discard"]) {
+      expect(screen.getByRole("button", { name }).className).toContain("bg-card");
+    }
+    expect(screen.getByText("↑ Replace audio").className).toContain("bg-card");
+    expect(screen.queryByRole("button", { name: "● Record audio" })).toBeNull();
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  });
+
+  it("stops saying the audio is still recording once recording stops", async () => {
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    await act(async () => FakeRecognition.instances[0].onerror?.({ error: "network" }));
+    expect(screen.getByText(/still recording/)).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(screen.queryByText(/still recording/)).toBeNull();
+    expect(screen.getByText("Live text stopped partway, so it may be incomplete. Your full recording is ready to analyze.")).toBeTruthy();
+  });
+
+  it("explains missing live text after Stop when the browser has no speech recognition", async () => {
+    Reflect.deleteProperty(window, "SpeechRecognition");
+    Reflect.deleteProperty(window, "webkitSpeechRecognition");
+    render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+    await beginRecording();
+    expect(screen.getByText(/Recording still works/)).toBeTruthy();
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    expect(screen.queryByText(/Recording still works|still recording/)).toBeNull();
+    expect(screen.getByText(/Live text wasn’t available for this take/)).toBeTruthy();
+  });
+
+  describe("keyboard focus", () => {
+    // A real click focuses the button it lands on; fireEvent.click does not, so press() does both.
+    const press = (button: HTMLElement) => act(async () => { button.focus(); fireEvent.click(button); });
+    async function recordTake() {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+    }
+
+    it("moves to the submit button after Stop", async () => {
+      await recordTake();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("moves to the submit button after choosing a file, since the upload control is replaced", async () => {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      const input = screen.getByLabelText("↑ Upload audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("returns to the button that opened a dialog when the dialog is cancelled", async () => {
+      await recordTake();
+      const recordAgain = screen.getByRole("button", { name: "● Record again" });
+      recordAgain.focus();
+      await press(recordAgain);
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "● Record again" }));
+
+      const discard = screen.getByRole("button", { name: "Discard" });
+      discard.focus();
+      await press(discard);
+      screen.getByRole("button", { name: "Keep this take" }).focus();
+      await act(async () => fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard" }));
+    });
+
+    it("returns to the file control when a replacement is declined", async () => {
+      await recordTake();
+      const input = screen.getByLabelText("↑ Replace audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByLabelText("↑ Replace audio"));
+    });
+
+    it("starts each confirmation dialog on the safe Keep this take button", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      expect(screen.getByRole("dialog", { name: "Record again?" })).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+
+      await press(screen.getByRole("button", { name: "Discard" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+      await press(screen.getByRole("button", { name: "Keep this take" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Discard" }));
+
+      const input = screen.getByLabelText("↑ Replace audio");
+      input.focus();
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(["a"], "talk.wav", { type: "audio/wav" })] } }); });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep this take" }));
+    });
+
+    it("keeps focus on the record control while the microphone opens", async () => {
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await press(screen.getByRole("button", { name: "● Record audio" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel countdown" }));
+    });
+
+    it("returns to the take's submit button after cancelling the Record again countdown", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      await press(screen.getByRole("button", { name: /^Record again$/ }));
+      await press(screen.getByRole("button", { name: "Cancel countdown" }));
+      expect(screen.getByLabelText("Preview selected audio")).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("returns to submit after a cancelled submission, once it is enabled again", async () => {
+      const onSubmit = vi.fn(async () => {
+        // Behind sign-in the submit button is disabled and focus moves into the dialog.
+        (document.activeElement as HTMLElement | null)?.blur();
+        return "cancelled" as const;
+      });
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={onSubmit} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+      await press(screen.getByRole("button", { name: "Analyze demo recording" }));
+      expect(onSubmit).toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" }));
+    });
+
+    it("moves to the record button after a confirmed Discard", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "Discard" }));
+      await press(screen.getByRole("button", { name: "Discard recording" }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "● Record audio" }));
+    });
+
+    it("moves to the countdown control after confirming Record again", async () => {
+      await recordTake();
+      await press(screen.getByRole("button", { name: "● Record again" }));
+      await press(screen.getByRole("button", { name: /^Record again$/ }));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel countdown" }));
+    });
+  });
+
+  describe("replacing a recorded take with a file", () => {
+    let urls = 0;
+    async function recordTake() {
+      urls = 0;
+      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => `blob:preview-${++urls}`) });
+      render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={10} onSubmit={vi.fn()} />);
+      await beginRecording();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "■ Stop recording" })));
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-1");
+    }
+    const replaceWith = (files: File[]) => act(async () => {
+      fireEvent.change(screen.getByLabelText("↑ Replace audio"), { target: { files } });
+    });
+    const takeIsIntact = () => {
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-1");
+      expect(screen.getByText(/^RECORDED · /)).toBeTruthy();
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      expect(hasUnsavedRecording()).toBe(true);
+    };
+
+    it("rejects an unsupported file without touching the recording", async () => {
+      await recordTake();
+      await replaceWith([new File(["notes"], "notes.txt", { type: "text/plain" })]);
+      expect(screen.getByRole("alert").textContent).toContain("Choose a WAV, MP3, M4A, or WebM audio file.");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("rejects an oversized file without touching the recording", async () => {
+      await recordTake();
+      await replaceWith([new File([new Uint8Array(2048)], "long.wav", { type: "audio/wav" })]);
+      expect(screen.getByRole("alert").textContent).toContain("too large");
+      takeIsIntact();
+    });
+
+    it("keeps the recording when the file picker is cancelled", async () => {
+      await recordTake();
+      await replaceWith([]);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("asks before replacing, and keeps the recording when declined", async () => {
+      await recordTake();
+      await replaceWith([new File(["audio"], "talk.wav", { type: "audio/wav" })]);
+      expect(screen.getByRole("dialog", { name: "Replace this recording?" })).toBeTruthy();
+      expect(screen.getByText(/talk\.wav/)).toBeTruthy();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Keep this take" })));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      takeIsIntact();
+    });
+
+    it("replaces the recording only after confirmation, then releases the old preview", async () => {
+      await recordTake();
+      await replaceWith([new File(["audio"], "talk.wav", { type: "audio/wav" })]);
+      takeIsIntact();
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Replace recording" })));
+      expect(screen.getByLabelText("Preview selected audio").getAttribute("src")).toBe("blob:preview-2");
+      expect(screen.getByText("SELECTED · talk.wav")).toBeTruthy();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview-1");
+    });
   });
 
   it("keeps audio unsubmitted if the recorder cannot start after the countdown", async () => {

@@ -152,6 +152,19 @@ describe("preserved AWS API contract helpers", () => {
     expect(fetcher.mock.calls[1][1]).toMatchObject({ method: "PUT", headers: { "x-amz-meta": "signed" }, body: file });
   });
 
+  it("reserves a browser recording by its bare media type, without codec parameters", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ recording_id: "r1", upload_url: "https://upload.test", required_headers: { "Content-Type": "audio/webm" } }))
+      .mockResolvedValueOnce(response({}));
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubGlobal("crypto", { subtle: { digest: vi.fn().mockResolvedValue(new ArrayBuffer(0)) }, randomUUID: vi.fn(() => "key") });
+    const a = await api();
+    const file = { type: "audio/webm;codecs=opus", size: 3, arrayBuffer: async () => new ArrayBuffer(3) } as File;
+    await expect(a.reserveAndUploadRecording("jwt", "p1", file)).resolves.toBe("r1");
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({ content_type: "audio/webm", content_length: 3 });
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ method: "PUT", headers: { "Content-Type": "audio/webm" }, body: file });
+  });
+
   it("binds project creation, reservation, and polling methods on the client", async () => {
     const fetcher = vi.fn()
       .mockResolvedValueOnce(response({ project_id: "p1" }, 201))

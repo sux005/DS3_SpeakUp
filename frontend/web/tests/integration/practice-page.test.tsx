@@ -4,11 +4,16 @@ import { PRACTICE_PROMPTS } from "@/lib/practice-prompts";
 
 const harness = vi.hoisted(() => ({
   router: { push: vi.fn() },
-  recorder: { props: null as null | { maxAudioDurationSeconds: number; allowUpload?: boolean; onStatusChange?: (status: string) => void } },
+  recorder: {
+    props: null as null | { maxAudioDurationSeconds: number; allowUpload?: boolean; onStatusChange?: (status: string) => void },
+    // The promise the recorder awaits for its submit; the real recorder keeps the take until it settles.
+    lastSubmit: null as null | Promise<void>,
+  },
   auth: {
     configured: false,
     user: null as null | { sub: string; email: string },
     openSignIn: vi.fn(),
+    signInOpen: false,
   },
   store: {
     ready: true,
@@ -29,7 +34,7 @@ vi.mock("@/components/MascotState", () => ({ MascotState: ({ message }: { messag
 vi.mock("@/components/RecorderUploader", () => ({
   RecorderUploader: (props: { submitLabel: string; maxAudioDurationSeconds: number; allowUpload?: boolean; onStatusChange?: (status: string) => void; onSubmit: (blob: Blob, name: string) => Promise<void> }) => {
     harness.recorder.props = props;
-    return <button type="button" onClick={() => void props.onSubmit(new Blob(["audio"], { type: "audio/webm" }), "take.webm")}>{props.submitLabel}</button>;
+    return <button type="button" onClick={() => { harness.recorder.lastSubmit = props.onSubmit(new Blob(["audio"], { type: "audio/webm" }), "take.webm"); }}>{props.submitLabel}</button>;
   },
 }));
 vi.mock("@/lib/live-store", () => ({ useAppStore: () => harness.store }));
@@ -52,6 +57,8 @@ beforeEach(() => {
   harness.auth.configured = false;
   harness.auth.user = null;
   harness.auth.openSignIn.mockReset();
+  harness.auth.signInOpen = false;
+  harness.recorder.lastSubmit = null;
   vi.spyOn(Math, "random").mockReturnValue(0);
 });
 afterEach(() => cleanup());
@@ -106,6 +113,82 @@ describe("2-minute practice page", () => {
     await settle();
     expect(screen.queryByText(/sign in before your score is saved/)).toBeNull();
     expect(screen.getByRole("alert").textContent).toBe("Upload failed.");
+  });
+
+  it("keeps the recorder and its take on screen while the account loads after sign-in", async () => {
+    harness.auth.configured = true;
+    const { rerender } = render(<PracticePage />);
+    await settle();
+    act(() => harness.recorder.props?.onStatusChange?.("ready"));
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    // Signing in reloads the account, so the store briefly reports not ready.
+    harness.auth.user = { sub: "u1", email: "a@b.co" };
+    harness.store.ready = false;
+    rerender(<PracticePage />);
+    expect(screen.queryByText("Getting your practice ready…")).toBeNull();
+    expect(screen.getByRole("button", { name: "Score my practice speech" })).toBeTruthy();
+  });
+
+  it("keeps a guest's submission pending until the save after sign-in finishes", async () => {
+    harness.auth.configured = true;
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    let settled = false;
+    void harness.recorder.lastSubmit!.then(() => { settled = true; }, () => { settled = true; });
+    await settle();
+    expect(settled).toBe(false);
+    act(() => harness.auth.openSignIn.mock.calls[0][0]());
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
+    expect(harness.router.push).toHaveBeenCalledWith("/recordings/practice-recording/analyzing");
+  });
+
+  it("rejects the submission when the save after sign-in fails, so the recorder keeps the take", async () => {
+    harness.auth.configured = true;
+    harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed."));
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    act(() => harness.auth.openSignIn.mock.calls[0][0]());
+    await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
+    expect(harness.router.push).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed save into the same warm-up presentation", async () => {
+    harness.store.createRecording.mockRejectedValueOnce(new Error("Upload failed."));
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).rejects.toThrow("Upload failed.");
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
+    expect(harness.store.createProject).toHaveBeenCalledTimes(1);
+    expect(harness.store.createRecording).toHaveBeenCalledTimes(2);
+    expect(harness.store.createRecording).toHaveBeenLastCalledWith("practice-project", expect.any(Blob), "take.webm");
+  });
+
+  it("reports a cancelled submission, not a saved one, when sign-in is closed", async () => {
+    harness.auth.configured = true;
+    const { rerender } = render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    harness.auth.signInOpen = true;
+    rerender(<PracticePage />);
+    harness.auth.signInOpen = false;
+    rerender(<PracticePage />);
+    await expect(harness.recorder.lastSubmit).resolves.toBe("cancelled");
+    expect(harness.store.createProject).not.toHaveBeenCalled();
+    expect(harness.router.push).not.toHaveBeenCalled();
+  });
+
+  it("reports a signed-in save as saved", async () => {
+    harness.auth.configured = true;
+    harness.auth.user = { sub: "u1", email: "a@b.co" };
+    render(<PracticePage />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Score my practice speech" }));
+    await expect(harness.recorder.lastSubmit).resolves.toBe("saved");
+    expect(harness.auth.openSignIn).not.toHaveBeenCalled();
   });
 
   it("waits for the store to load", () => {

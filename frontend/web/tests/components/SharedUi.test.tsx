@@ -46,4 +46,15 @@ describe("shared UI components", () => {
     expect(screen.getByRole("link", { name: "RUBRIC" }).getAttribute("href")).toBe("/rubric");
     expect(screen.getByRole("switch", { name: "Dark mode" })).toBeTruthy();
   });
+
+  it("labels sample-data builds on every page and hides the label when an API is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_SPEAKUP_API_URL", "");
+    const { unmount } = render(<SiteNav />);
+    expect(screen.getByRole("note").textContent).toContain("SAMPLE-DATA DEMO");
+    unmount();
+    vi.stubEnv("NEXT_PUBLIC_SPEAKUP_API_URL", "https://example.test");
+    render(<SiteNav />);
+    expect(screen.queryByRole("note")).toBeNull();
+    vi.unstubAllEnvs();
+  });
 });

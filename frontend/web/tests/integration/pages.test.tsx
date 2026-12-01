@@ -16,6 +16,8 @@ const harness = vi.hoisted(() => ({
     ready: true,
     createProject: vi.fn(() => "created-project"),
     createRecording: vi.fn(() => "created-recording"),
+    loadError: null as string | null,
+    reload: vi.fn(),
   },
 }));
 
@@ -33,8 +35,11 @@ vi.mock("@/components/PageHeading", () => ({
 vi.mock("@/components/RecorderUploader", () => ({
   RecorderUploader: (() => {
     const audio = new Blob(["audio"], { type: "audio/wav" });
-    function RecorderUploaderMock({ onSubmit, submitLabel = "Analyze demo recording" }: { onSubmit: (blob: Blob, name: string) => void | Promise<void>; submitLabel?: string }) {
-      return <button type="button" onClick={() => { void Promise.resolve(onSubmit(audio, "test.wav")).catch(() => undefined); }}>{submitLabel}</button>;
+    function RecorderUploaderMock({ onSubmit, onStatusChange, submitLabel = "Analyze demo recording" }: { onSubmit: (blob: Blob, name: string) => void | Promise<void>; onStatusChange?: (status: string) => void; submitLabel?: string }) {
+      return <>
+        <button type="button" onClick={() => { void Promise.resolve(onSubmit(audio, "test.wav")).catch(() => undefined); }}>{submitLabel}</button>
+        <button type="button" onClick={() => onStatusChange?.("ready")}>Mock: take recorded</button>
+      </>;
     }
     return RecorderUploaderMock;
   })(),
@@ -55,6 +60,8 @@ const project = (id = "project-1"): Project => ({ project_id: id, project_title:
 const recording = (id: string, status: Recording["status"] = "COMPLETE", projectId = "project-1"): Recording => ({ project_id: projectId, recording_id: id, created_at: "2025-01-02T00:00:00.000Z", status });
 
 beforeEach(() => {
+  harness.store.loadError = null;
+  harness.store.reload.mockClear();
   harness.params.projectId = "project-1";
   harness.params.recordingId = "recording-1";
   harness.router.push.mockReset();
@@ -115,6 +122,16 @@ describe("home and project routes", () => {
     else expect(screen.queryByRole("link", { name: /Review|View status/ })).toBeNull();
   });
 
+  it.each([
+    ["scored", { rubric_status: "scored" as const }, "Take 01 is scored"],
+    ["too short", { rubric_status: "insufficient_speech" as const, rubric_scores: { speaking_rate: null, filler_words: null, pauses_inside_sentences: null } }, "Take 01 is too short to score"],
+    ["measured without scores", { rubric_scores: { speaking_rate: null, filler_words: null, pauses_inside_sentences: null } }, "Take 01 is measured, not scored"],
+  ])("labels a %s latest attempt from its rubric scores, not just its measurements", (_name, metrics, note) => {
+    harness.store.recordings = [{ ...recording("recording-1", "COMPLETE"), summary_metrics: summaryMetrics(metrics) }];
+    render(<Home />);
+    expect(screen.getByText(note)).toBeTruthy();
+  });
+
   it("counts one attempt in the singular and links to a scored review only when one exists", () => {
     render(<Home />);
     expect(screen.getByText("1 attempt")).toBeTruthy();
@@ -158,6 +175,61 @@ describe("home and project routes", () => {
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/created-recording/analyzing"));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Start with your audio")).toBeNull();
+  });
+
+  it("asks before Cancel drops a recorded take, and keeps the form when declined", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mock: take recorded" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("hasn’t been analyzed"));
+    expect(screen.getByText("Start with your audio")).toBeTruthy();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("makes the recent card's New attempt secondary while the new-presentation recorder is open", () => {
+    render(<Home />);
+    const newAttempt = () => within(screen.getByText("Pick up where you left off").closest("section")!).getByRole("link", { name: "+ New attempt" });
+    expect(newAttempt().className).toContain("bg-peach");
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    expect(newAttempt().className).toContain("bg-card");
+    expect(newAttempt().className).not.toContain("bg-peach");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(newAttempt().className).toContain("bg-peach");
+  });
+
+  it("shows a failed load with Try again instead of an empty presentation list", () => {
+    harness.store.projects = [];
+    harness.store.recordings = [];
+    harness.store.loadError = "Network down";
+    render(<Home />);
+    expect(screen.getByText("Your presentations couldn’t load.")).toBeTruthy();
+    expect(screen.queryByText("No presentations yet.")).toBeNull();
+    expect(screen.getAllByText("Network down")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(harness.store.reload).toHaveBeenCalledOnce();
+  });
+
+  it("shows a failed load instead of Presentation not found", () => {
+    harness.store.projects = [];
+    harness.store.loadError = "Network down";
+    render(<ProjectPage />);
+    expect(screen.getByText("Your presentations couldn’t load.")).toBeTruthy();
+    expect(screen.queryByText("Presentation not found.")).toBeNull();
+  });
+
+  it("closes the empty form without asking", () => {
+    const confirm = vi.spyOn(window, "confirm");
+    render(<Home />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByText("Start with your audio")).toBeNull();
+    confirm.mockRestore();
   });
 
   it("centers the new presentation form when it opens", () => {
@@ -204,6 +276,22 @@ describe("home and project routes", () => {
     expect(screen.getAllByText("Review →").map((node) => node.getAttribute("href"))).toEqual(["/recordings/local-complete", "/recordings/complete"]);
     expect(screen.getByText("Status →").getAttribute("href")).toBe("/recordings/processing/analyzing");
     expect(screen.getByTestId("charts").textContent).toContain("charts:4");
+    // The column shows speaking time (what the 60 s minimum counts), not the first-to-last-word span.
+    expect(screen.getByText("Date / speaking time")).toBeTruthy();
+    expect(screen.getByText(/· 00:09 speaking time$/)).toBeTruthy();
+  });
+
+  it("describes removed attempts as removed and failed ones by their reason, never as processing", () => {
+    harness.store.recordings = [
+      { ...recording("failed", "FAILED"), failure_reason: "The recording could not be transcribed." },
+      recording("deleted", "DELETED"),
+      recording("purging", "PURGE_PENDING"),
+    ];
+    render(<ProjectPage />);
+    expect(screen.queryByText("Processing…")).toBeNull();
+    expect(screen.queryByText("Status →")).toBeNull();
+    expect(screen.getByText("The recording could not be transcribed.")).toBeTruthy();
+    expect(screen.getAllByText("Removed")).toHaveLength(2);
   });
 
   it("handles missing projects on project and new-attempt routes", () => {
@@ -258,6 +346,26 @@ describe("analyzing route", () => {
 });
 
 describe("results route", () => {
+  it.each([
+    ["FAILED", "Analysis failed", "This take didn’t make it through."],
+    ["DELETED", "Recording unavailable", "This recording is no longer here."],
+    ["PURGE_PENDING", "Recording unavailable", "This recording is no longer here."],
+    ["PROCESSING", "Results not ready", "This recording is not ready yet."],
+  ] as const)("names a %s recording for what it is, with a page heading", (status, heading, message) => {
+    harness.store.recordings = [{ ...recording("recording-1", status), failure_reason: status === "FAILED" ? "The recording could not be transcribed." : undefined }];
+    render(<ResultsPage />);
+    expect(screen.getByRole("heading", { level: 1, name: heading })).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+    const processing = status === "PROCESSING";
+    expect(screen.queryByText("It is still being processed.") !== null).toBe(processing);
+    expect(screen.queryByRole("link", { name: "View status" }) !== null).toBe(processing);
+    if (status === "FAILED") {
+      expect(screen.getByText(/The recording could not be transcribed\./)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Try another attempt" }).getAttribute("href")).toBe("/projects/project-1/new");
+    }
+    if (!processing) expect(screen.getByRole("link", { name: "Back to presentation" }).getAttribute("href")).toBe("/projects/project-1");
+  });
+
   it("labels an example review and omits personal practice actions", () => {
     harness.params.recordingId = "example-strong";
     harness.store.projects = [{ ...project("example-project"), project_title: "Example speeches" }];
@@ -347,21 +455,21 @@ describe("results route", () => {
     const player = screen.getByTestId("player");
     expect(player.getAttribute("data-seek")).toBeNull();
 
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:07: Pause inside a sentence, 0.8 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:08", description: "Pause inside a sentence, 0.8 s" }));
     expect(player.getAttribute("data-seek")).toBe("7.4");
     // The timeline marker for the same pause starts from "want" too.
     expect(within(player).getByRole("button", { name: "Pause inside sentence, 0.8 s" }).getAttribute("data-play-from")).toBe("7.4");
 
     // With no word before it, a short lead-in, clamped to zero.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:00: Pause inside a sentence, 0.7 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:00", description: "Pause inside a sentence, 0.7 s" }));
     expect(player.getAttribute("data-seek")).toBe("0");
 
     // A filler is unchanged: it plays from its own time.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:30: Filler “um”" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:30", description: "Filler “um”" }));
     expect(player.getAttribute("data-seek")).toBe("30");
 
     // Back to the first pause: it seeks there again.
-    fireEvent.click(replay.getByRole("button", { name: "Play from 00:07: Pause inside a sentence, 0.8 s" }));
+    fireEvent.click(replay.getByRole("button", { name: "Play 00:08", description: "Pause inside a sentence, 0.8 s" }));
     expect(player.getAttribute("data-seek")).toBe("7.4");
   });
 

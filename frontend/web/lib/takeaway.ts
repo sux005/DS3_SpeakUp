@@ -7,6 +7,8 @@
 // no overall score, and no claim about improvement over earlier attempts.
 
 import { pauseReplayStart, type MomentKind } from "@/lib/markers";
+import { trustedOverview } from "@/lib/coaching-check";
+import { rubricScore } from "@/lib/scores";
 import { minimumSpeakingSeconds, rubric, type RubricMetric } from "@/lib/rubric";
 import { compareToTarget, metricDisplay, targetText } from "@/lib/targets";
 import { wordTimes } from "@/lib/transcript";
@@ -44,7 +46,7 @@ type Scored = { metric: RubricMetric; score: number };
 
 export function scoredMetrics(metrics: AnalysisMetrics): Scored[] {
   return rubric
-    .map((metric) => ({ metric, score: metrics.rubric_scores[metric.key] }))
+    .map((metric) => ({ metric, score: rubricScore(metrics, metric.key) }))
     .filter((entry): entry is Scored => entry.score !== null);
 }
 
@@ -87,7 +89,7 @@ function tiedLine(tied: Scored[], label: TakeawayLine["label"], metrics: Analysi
 
 function measuredTakeaway(metrics: AnalysisMetrics): Pick<Takeaway, "strength" | "priority" | "note"> {
   const scored = scoredMetrics(metrics);
-  if (scored.length === 0) return { note: `Record at least ${minimumSpeakingSeconds} seconds of speech to get scores.` };
+  if (scored.length === 0) return { note: `Record at least ${minimumSpeakingSeconds} seconds of speaking time to get scores.` };
   const best = [...scored].sort((a, b) => b.score - a.score)[0];
   const worst = lowestScored(metrics)!;
   if (best.score === worst.score) {
@@ -122,7 +124,8 @@ export function buildTakeaway(review: RecordingReview, metrics?: AnalysisMetrics
   const priority = fromMoment("improve", "Work on") ?? measured.priority;
   return {
     coached: true,
-    overview: [feedback.feedback, general?.observation].filter((text): text is string => Boolean(text)),
+    // Overview sentences that contradict the measured pace or filler score are left out.
+    overview: [metrics ? trustedOverview(metrics, feedback.feedback) : feedback.feedback, general?.observation].filter((text): text is string => Boolean(text)),
     strength,
     priority,
     note: strength || priority ? undefined : measured.note,
@@ -135,7 +138,7 @@ export function buildNextStep(review: RecordingReview, metrics?: AnalysisMetrics
   if (general) return { text: general.next_step, source: "From coaching" };
   const lowest = metrics && lowestScored(metrics);
   if (lowest) return { text: lowest.metric.tips[lowest.score], source: `Rubric tip for your lowest score: ${lowest.metric.title}` };
-  return { text: `Record at least ${minimumSpeakingSeconds} seconds of speech to get scores and a next step.` };
+  return { text: `Record at least ${minimumSpeakingSeconds} seconds of speaking time to get scores and a next step.` };
 }
 
 // How many measured events of each kind to list when there is no coaching.

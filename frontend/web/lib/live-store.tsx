@@ -39,6 +39,10 @@ type Store = {
   refreshRecording: (recordingId: string) => Promise<void>;
   loadReview: (recordingId: string) => Promise<void>;
   loadAudio: (recordingId: string) => Promise<void>;
+  /** Why loading the account's presentations failed, kept apart from save errors. */
+  loadError: string | null;
+  /** Load the account's presentations again, after a failed load. */
+  reload: () => void;
 };
 
 const LiveContext = createContext<Store | null>(null);
@@ -51,12 +55,22 @@ function upsertRecording(recordings: Recording[], recording: Recording) {
   return next;
 }
 
+// The server's list, plus any item added locally that the list doesn't have yet.
+function keepAdded<T>(listed: T[], added: T[], id: (item: T) => string) {
+  const known = new Set(listed.map(id));
+  return [...listed, ...added.filter((item) => !known.has(id(item)))];
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "The request failed. Please try again.";
 }
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Bumped by reload() to run the account load again.
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const reload = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
   const [error, setError] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
@@ -104,6 +118,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setReviews({});
         setAudioUrls({});
         setError(null);
+        setLoadError(null);
         setReady(true);
       });
       return () => { active = false; };
@@ -116,6 +131,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       setReviews({});
       setAudioUrls({});
       setReady(false);
+      setLoadError(null);
     });
     const load = async () => {
       try {
@@ -135,19 +151,28 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           listAll((cursor) => run((jwt) => getProjectRecordings(jwt, project.project_id, cursor))),
         ));
         if (!active) return;
-        setProjects(examples ? [...allProjects.filter((project) => project.project_id !== EXAMPLE_PROJECT_ID), examples.project] : allProjects);
-        setRecordings(examples ? [...byProject.flat(), ...examples.recordings] : byProject.flat());
+        const listedProjects = examples ? [...allProjects.filter((project) => project.project_id !== EXAMPLE_PROJECT_ID), examples.project] : allProjects;
+        const listedRecordings = examples ? [...byProject.flat(), ...examples.recordings] : byProject.flat();
+        // This load cleared the lists when it started, so anything in them now was added by a
+        // save that finished meanwhile (a guest's take right after sign-in). The server's lists
+        // may have been read before that save, so keep those items rather than dropping them.
+        setProjects((added) => keepAdded(listedProjects, added, (project) => project.project_id));
+        setRecordings((added) => keepAdded(listedRecordings, added, (recording) => recording.recording_id));
         setLimits({ ...limitsFallback, ...nextLimits } as Limits);
         setError(null);
+        setLoadError(null);
       } catch (failure) {
-        if (active) setError(errorMessage(failure));
+        if (active) {
+          setError(errorMessage(failure));
+          setLoadError(errorMessage(failure));
+        }
       } finally {
         if (active) setReady(true);
       }
     };
     void load();
     return () => { active = false; };
-  }, [run, listAll, accounts, authReady, owner]);
+  }, [run, listAll, accounts, authReady, owner, loadAttempt]);
 
   const createProject = useCallback(async (title: string, description: string) => {
     try {
@@ -212,7 +237,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, [run]);
 
-  return <LiveContext.Provider value={{ live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio, loadError, reload }}>{children}</LiveContext.Provider>;
 }
 
 export function useAppStore(): Store {
@@ -223,6 +248,9 @@ export function useAppStore(): Store {
     return current;
   }
   return {
+    // Local sample data never fails to load; these defaults come first so a store can override them.
+    loadError: null,
+    reload: () => {},
     ...demo,
     live: false,
     error: null,

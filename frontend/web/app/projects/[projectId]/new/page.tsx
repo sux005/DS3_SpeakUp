@@ -5,12 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import { ButtonLink } from "@/components/Button";
 import { NewAttemptSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
+import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
 import { MascotCoach } from "@/components/MascotCoach";
 import { RecorderUploader, type RecorderStatus } from "@/components/RecorderUploader";
 import { useAppStore } from "@/lib/live-store";
 import { EXAMPLE_PROJECT_ID } from "@/lib/api";
-import { getProject } from "@/lib/recordings";
+import { getProject, notFoundDetail } from "@/lib/recordings";
 
 // What the mascot's bubble says. While recording it says nothing: the red
 // indicator and timer beside the controls already carry that state.
@@ -29,16 +30,18 @@ export default function NewAttemptPage() {
 function NewAttemptContent() {
   const { projectId } = useParams<{ projectId: string }>();
   const router = useRouter();
-  const { projects, limits, ready, createRecording, error, live } = useAppStore();
+  const { projects, limits, ready, createRecording, error, live, loadError, reload } = useAppStore();
   const [status, setStatus] = useState<RecorderStatus>("idle");
   if (!ready) return <PageShell><NewAttemptSkeleton /></PageShell>;
+  if (loadError) return <PageShell><LoadFailed message={loadError} onRetry={reload} /></PageShell>;
   const project = getProject(projects, projectId);
-  if (!project) return <PageShell><MascotState message="Presentation not found." detail="Nothing saved in this browser matches this link."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
+  if (!project) return <PageShell><MascotState message="Presentation not found." detail={notFoundDetail(live)}><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
   if (projectId === EXAMPLE_PROJECT_ID) return <PageShell><MascotState message="Example speeches are read-only." detail="Create your own presentation to record a new attempt."><ButtonLink href="/">All presentations</ButtonLink></MascotState></PageShell>;
 
   async function submit(audio: Blob, filename: string) {
     const id = await createRecording(projectId, audio, filename);
     router.push(`/recordings/${id}/analyzing`);
+    return "saved" as const;
   }
 
   return (

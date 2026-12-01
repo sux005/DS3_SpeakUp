@@ -30,6 +30,11 @@ Parameters:
     Type: String
     Default: http://localhost:3000
     AllowedPattern: '^https://[^ ]+$|^http://localhost:3000$'
+  AdditionalCorsAllowedOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[A-Za-z0-9.-]+(:[0-9]+)?$|^http://localhost:3000$'
+    Description: Optional second exact frontend origin for S3 and HTTP API CORS. One origin, no path or wildcard. Cognito callback URLs use CorsAllowedOrigin only.
   BedrockModelId:
     Type: String
     Default: amazon.nova-lite-v1:0
@@ -118,6 +123,7 @@ Conditions:
   IsProduction: !Equals [!Ref Environment, prod]
   IsDevelopment: !Equals [!Ref Environment, dev]
   HasAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, '']]
+  HasAdditionalCorsOrigin: !Not [!Equals [!Ref AdditionalCorsAllowedOrigin, '']]
   HasGoogleSignIn: !Not [!Equals [!Ref GoogleClientId, '']]
 
 Rules:
@@ -130,6 +136,8 @@ Rules:
     RuleCondition: !Equals [!Ref Environment, prod]
     Assertions:
       - Assert: !Not [!Equals [!Ref CorsAllowedOrigin, http://localhost:3000]]
+        AssertDescription: Production CORS origins must use HTTPS.
+      - Assert: !Not [!Equals [!Ref AdditionalCorsAllowedOrigin, http://localhost:3000]]
         AssertDescription: Production CORS origins must use HTTPS.
       - Assert: !Equals [!Ref GoogleClientId, '']
         AssertDescription: Google sign-in skips Cognito's required TOTP MFA, so production keeps it off until the team decides how MFA applies to Google accounts.
@@ -168,7 +176,7 @@ Resources:
         CorsRules:
           - AllowedHeaders: ['*']
             AllowedMethods: [GET, PUT, POST, HEAD]
-            AllowedOrigins: [!Ref CorsAllowedOrigin]
+            AllowedOrigins: !If [HasAdditionalCorsOrigin, [!Ref CorsAllowedOrigin, !Ref AdditionalCorsAllowedOrigin], [!Ref CorsAllowedOrigin]]
             ExposedHeaders: [ETag]
             MaxAge: 600
       LifecycleConfiguration:
@@ -1053,7 +1061,7 @@ Resources:
       Name: !Sub '${AWS::StackName}-http'
       ProtocolType: HTTP
       CorsConfiguration:
-        AllowOrigins: [!Ref CorsAllowedOrigin]
+        AllowOrigins: !If [HasAdditionalCorsOrigin, [!Ref CorsAllowedOrigin, !Ref AdditionalCorsAllowedOrigin], [!Ref CorsAllowedOrigin]]
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, DELETE, OPTIONS]
         MaxAge: 600

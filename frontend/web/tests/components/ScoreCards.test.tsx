@@ -25,6 +25,21 @@ describe("ScoreCards", () => {
     expect(within(fillers).getByText("9.64 above the target.")).toBeTruthy();
   });
 
+  it("shows measured lines instead of coaching that contradicts the measured score or band", () => {
+    // The demo metrics score fillers 0 at 11.64 per 100 words, like the saved QA feedback.
+    render(<ScoreCards metrics={demo} categories={{
+      fillers: { observation: "Fillers per 100 words: 11.64, giving a filler_words score of 3 (2.0‑3.5).", next_step: "Pause instead of saying um." },
+      pace: { observation: "Words per minute: 134.08, which falls in the speaking_rate score band 3 (120‑135 WPM).", next_step: "Aim to increase speed slightly to 140‑150 WPM." },
+    }} />);
+    const fillers = card("Filler words");
+    expect(within(fillers).queryByText(/score of 3/)).toBeNull();
+    expect(within(fillers).getByText("Measured")).toBeTruthy();
+    expect(within(fillers).getByText("9.64 above the target.")).toBeTruthy();
+    const rate = card("Speaking rate");
+    expect(within(rate).getByText("Coaching")).toBeTruthy();
+    expect(within(rate).getByText(/falls in the speaking_rate score band 3/)).toBeTruthy();
+  });
+
   it("keeps scored fillers apart from watch-list words, and inside pauses apart from natural ones", () => {
     render(<ScoreCards metrics={demo} />);
     expect(within(card("Filler words")).getByText("32 scored fillers: um ×11, uh ×21")).toBeTruthy();
