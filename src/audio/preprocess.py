@@ -363,6 +363,7 @@ def process_audio_file(
 
 
 def main() -> int:
+    """Prepare one recording from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output_directory", type=Path)
