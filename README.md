@@ -181,6 +181,7 @@ through the real pipeline are in [docs/SETUP.md](docs/SETUP.md).
 Unit tests cover scoring, the rubric CSV, the API handlers and the storage code.
 Run them with `python -m pytest -q` (see [setup step 2](docs/SETUP.md#2-set-up-python-and-run-the-tests)).
 The web app has its own tests, listed in [frontend/web/README.md](frontend/web/README.md).
+GitHub Actions runs both sets of tests and the web lint on every pull request ([.github/workflows/tests.yml](.github/workflows/tests.yml)).
 
 ## Reproducing our results
 
