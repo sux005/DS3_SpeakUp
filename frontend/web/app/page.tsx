@@ -146,7 +146,7 @@ export default function Home() {
           <section aria-labelledby="warm-up-heading" className="relative z-10 flex w-full flex-col items-start gap-3 rounded-2xl border-2 border-outline bg-card p-6 md:p-7">
             <p className="label">New here? Start with a warm-up</p>
             <h2 id="warm-up-heading" className="font-display text-2xl font-bold text-ink">Give a 2-minute practice speech</h2>
-            <p className="max-w-2xl text-muted">We’ll give you an easy topic and a few points to talk about. Your score becomes the starting point that later practice is compared against.</p>
+            <p className="max-w-2xl text-muted">We’ll give you an easy topic and a few points to talk about. Your warm-up gives you a starting point. Add another attempt to the same presentation to compare your practice.</p>
             <ButtonLink href="/practice">Try a 2-minute practice speech</ButtonLink>
           </section>
         )}
