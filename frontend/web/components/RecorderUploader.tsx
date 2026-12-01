@@ -121,13 +121,14 @@ function extensionFor(file: File | Blob) {
   return "wav";
 }
 
-function recordingStartMessage(error: unknown) {
+// Only suggest uploading where the upload control exists (the practice speech has none).
+function recordingStartMessage(error: unknown, canUpload: boolean) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") return "Microphone permission was denied. Allow access in your browser and try again.";
   if (name === "NotReadableError" || name === "AbortError") return "The microphone is unavailable or in use. Check your input device and try again.";
   if (name === "InvalidStateError") return "The microphone disconnected before recording began. Check your input device and try again.";
-  if (name === "NotSupportedError") return "This browser could not start audio recording. Try another browser or upload a file.";
-  return "Recording could not start. Check your microphone and try again, or upload a file.";
+  if (name === "NotSupportedError") return `This browser could not start audio recording. Try another browser${canUpload ? " or upload a file" : ""}.`;
+  return `Recording could not start. Check your microphone and try again${canUpload ? ", or upload a file" : ""}.`;
 }
 
 export function RecorderUploader({
@@ -569,7 +570,7 @@ export function RecorderUploader({
     if (pendingRef.current || recording) return;
     setError(null);
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError("This browser does not support microphone recording. Upload an audio file instead.");
+      setError(allowUpload ? "This browser does not support microphone recording. Upload an audio file instead." : "This browser does not support microphone recording. Try another browser.");
       return;
     }
     pendingRef.current = true;
@@ -627,7 +628,7 @@ export function RecorderUploader({
             recorderRef.current = null;
             pendingRef.current = false;
             stopMeter();
-            setError(recordingStartMessage(startError));
+            setError(recordingStartMessage(startError, allowUpload));
             return;
           }
           startedAtRef.current = Date.now();
@@ -659,8 +660,8 @@ export function RecorderUploader({
       setCountdown(null);
       setRecording(false);
       setError(error instanceof DOMException || microphoneReady
-        ? recordingStartMessage(error)
-        : "Microphone access was unavailable. Check the browser permission or upload a file instead.");
+        ? recordingStartMessage(error, allowUpload)
+        : `Microphone access was unavailable. Check the browser permission${allowUpload ? " or upload a file instead" : " and try again"}.`);
     }
   }
 
@@ -811,6 +812,8 @@ export function RecorderUploader({
       else pendingFocusRef.current = "submit";
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : "The recording could not be created. Please try again.");
+      // Submit was disabled while it ran; return focus to it so the next try is one key away.
+      pendingFocusRef.current = "submit";
     } finally {
       setSubmitting(false);
     }
