@@ -76,6 +76,29 @@ def test_transcription_stream_route_is_authenticated_and_skips_payload_storage(m
     assert json.loads(response["body"])["sample_rate_hz"] == 16000
 
 
+def test_transcription_stream_route_rejects_a_request_without_a_signed_in_user(monkeypatch):
+    module = load_handler_module()
+    monkeypatch.setattr(
+        module,
+        "_streaming_session",
+        lambda: (_ for _ in ()).throw(AssertionError("no session for an anonymous caller")),
+    )
+    event = authenticated_event("POST /transcription-streams")
+    event["requestContext"].pop("authorizer")
+    response = module.handler(event, None)
+    assert response["statusCode"] == 401
+
+
+def test_transcription_stream_url_never_reaches_the_logs(monkeypatch, caplog):
+    module = load_handler_module()
+    signed = "wss://transcribe.example/stream?X-Amz-Signature=do-not-log"
+    monkeypatch.setattr(module, "_streaming_session", lambda: {"websocket_url": signed, "session_id": "s"})
+    with caplog.at_level("DEBUG"):
+        response = module.handler(authenticated_event("POST /transcription-streams"), None)
+    assert response["statusCode"] == 201
+    assert "do-not-log" not in caplog.text
+
+
 def test_transcribe_websocket_url_is_short_lived_and_uses_temporary_credentials(monkeypatch):
     module = load_handler_module()
     monkeypatch.setenv("AWS_REGION", "us-east-2")
