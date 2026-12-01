@@ -82,6 +82,8 @@
   --font-sans: var(--font-dm-sans);
   /* Pixel type is for identity and short display headings only. */
   --font-pixel: var(--font-pixelify);
+  /* The home title only: open, even capitals for a large uppercase headline. */
+  --font-title: var(--font-silkscreen);
   /* Section headings on task surfaces stay in the reading face (bold). */
   --font-display: var(--font-dm-sans);
   --font-mono: var(--font-dm-mono);
@@ -229,11 +231,11 @@ body {
    game titles do, so busy foliage behind it cannot break up the thin letters.
    Body text keeps a soft shadow. */
 .hero-copy h1 {
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
+  word-spacing: -0.15em;
   text-shadow:
-    2px 0 0 #0e1327, -2px 0 0 #0e1327, 0 2px 0 #0e1327, 0 -2px 0 #0e1327,
-    2px 2px 0 #0e1327, -2px 2px 0 #0e1327, 2px -2px 0 #0e1327, -2px -2px 0 #0e1327,
-    4px 4px 0 #0e1327,
+    1.5px 0 0 #0e1327, -1.5px 0 0 #0e1327, 0 1.5px 0 #0e1327, 0 -1.5px 0 #0e1327,
+    3px 3px 0 #0e1327,
     0 0 24px rgb(14 19 39 / 0.6);
 }
 .hero-copy p {
@@ -273,6 +275,12 @@ body {
 @media (max-height: 560px) {
   .coachmark { padding: 0.75rem; }
   .coachmark .guide-portrait { display: none; }
+}
+
+/* Keyboard focus and in-page jumps stop below the sticky header, which grows to
+   two rows on narrow or zoomed screens, so a focused control is never hidden under it. */
+:root {
+  scroll-padding-top: 8rem;
 }
 
 /* One guide at a time: a recorder's own guide steps back while the tips panel speaks. */

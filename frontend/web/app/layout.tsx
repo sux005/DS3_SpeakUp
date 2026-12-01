@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Mono, DM_Sans, Pixelify_Sans } from "next/font/google";
+import { DM_Mono, DM_Sans, Pixelify_Sans, Silkscreen } from "next/font/google";
 import { SiteFooter } from "@/components/Scenery";
 import { SiteNav } from "@/components/SiteNav";
 import { AuthProvider } from "@/lib/auth";
@@ -13,6 +13,14 @@ import "./globals.css";
 const pixelify = Pixelify_Sans({
   variable: "--font-pixelify",
   subsets: ["latin"],
+  fallback: ["ui-monospace", "Menlo", "monospace"],
+});
+
+// The home page's title face: its capitals (notably C) stay open and readable at display sizes.
+const silkscreen = Silkscreen({
+  variable: "--font-silkscreen",
+  subsets: ["latin"],
+  weight: "400",
   fallback: ["ui-monospace", "Menlo", "monospace"],
 });
 
@@ -37,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${pixelify.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
+      className={`${pixelify.variable} ${silkscreen.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: "try{document.documentElement.dataset.theme=localStorage.getItem('speakup-theme')==='dark'?'dark':'light'}catch{document.documentElement.dataset.theme='light'}" }} />

@@ -230,7 +230,7 @@ export default function Home() {
         <div className={`${pageColumn} flex flex-col gap-10 ${immersive ? "min-h-[calc(100svh-4.5rem)] justify-between pt-12 pb-10 md:pt-20 md:pb-12 [@media(max-height:640px)]:pt-6 [@media(max-height:640px)]:pb-6 [@media(max-height:640px)]:gap-6" : "pt-6 pb-8 md:pt-14 md:pb-16"}`}>
           <div className="hero-copy flex max-w-4xl flex-col items-start gap-4">
             <p className="frame-tab">SpeakUp <span aria-hidden="true">·</span> Your practice adventure</p>
-            <h1 id="home-heading" ref={headingRef} tabIndex={-1} className={`outline-none font-pixel leading-[1.05] font-bold text-cream uppercase text-[2.1rem] sm:text-[2.4rem] md:text-[3.5rem] lg:text-[4.25rem] [@media(max-height:640px)]:text-[2.4rem]`}>Practice your <span className="hero-accent block">next presentation</span></h1>
+            <h1 id="home-heading" ref={headingRef} tabIndex={-1} className={`outline-none font-title leading-[1.1] font-normal text-cream uppercase text-[1.75rem] sm:text-[2.1rem] md:text-[3rem] lg:text-[3.6rem] [@media(max-height:640px)]:text-[2.1rem]`}>Practice your <span className="hero-accent block">next presentation</span></h1>
             {/* Returning visitors on phones go straight to their presentations below. */}
             <p className={`max-w-lg text-[17px] ${showWelcome ? "[@media(max-height:640px)]:hidden" : ""} text-cream/90 md:block md:text-lg ${firstVisit ? "" : "hidden"}`}>
               Record or upload a talk. SpeakUp gives you a transcript, measures your pace, filler words and pauses, and coaches you on what to work on next, with every moment ready to replay.
