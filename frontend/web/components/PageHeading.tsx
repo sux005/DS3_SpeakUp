@@ -18,7 +18,6 @@ export function PageHeading({
   title,
   subtitle,
   showBackArrow = true,
-  plainTitle = false,
   action,
 }: {
   crumb?: string;
@@ -26,12 +25,12 @@ export function PageHeading({
   title: ReactNode;
   subtitle: string;
   showBackArrow?: boolean;
-  /** Use the reading face for a title someone typed, such as a presentation name. */
+  /** Kept for callers; every title now uses the rounded display face. */
   plainTitle?: boolean;
   action?: ReactNode;
 }) {
   const heading = (
-    <h1 className={`${plainTitle ? "tracking-tight" : "font-pixel"} min-w-0 text-4xl leading-[1.1] font-bold break-words text-ink md:text-[44px]`}>{title}</h1>
+    <h1 className={`font-display tracking-tight min-w-0 text-4xl leading-[1.1] font-bold break-words text-ink md:text-[44px]`}>{title}</h1>
   );
   return (
     <div className="flex min-w-0 flex-col gap-1.5">

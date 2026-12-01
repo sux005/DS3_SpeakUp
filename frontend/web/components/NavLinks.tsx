@@ -24,7 +24,7 @@ export function NavLinkList({ path }: { path: string }) {
         const current = path !== "" && match(path);
         return (
           <Link key={href} href={href} data-tour={tour} aria-current={current ? "page" : undefined}
-            className={`nav-link text-cream ${current ? "underline decoration-amber" : ""}`}>
+            className={`nav-link text-ink ${current ? "underline decoration-peach" : ""}`}>
             {/* Phones show the shorter label so the four links fit on one row. */}
             <span>{prefix && <><span className="max-sm:hidden">{prefix}</span> </>}{label}</span>
           </Link>

@@ -53,15 +53,15 @@ export function HelpMenu({ onShowAround, canShowAround = true }: {
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
-        className="nav-link -ml-2 min-h-11 cursor-pointer gap-1.5 px-2 font-semibold text-cream underline-offset-4"
+        className="nav-link -ml-2 min-h-11 cursor-pointer gap-1.5 px-2 font-semibold text-ink underline-offset-4 on-dark:text-cream"
       >
         Help <span aria-hidden="true" className={`rubric-chevron inline-block text-sm no-underline ${open ? "rotate-180" : ""}`}>▾</span>
       </button>
       {open && (
-        <ul id={listId} data-surface="dark" className="appear frame-panel absolute top-full left-0 z-30 mt-2 flex w-64 flex-col rounded-md p-2">
+        <ul id={listId} data-surface="dark" className="appear frame-panel absolute top-full left-0 z-30 mt-2 flex w-64 flex-col rounded-xl p-2">
           <li>
             <Link href="/how-it-works" onClick={() => setOpen(false)}
-              className="flex min-h-11 flex-col justify-center rounded-sm px-3 py-2 text-cream hover:bg-night-soft">
+              className="flex min-h-11 flex-col justify-center rounded-lg px-3 py-2 text-cream hover:bg-night-soft">
               <span className="font-semibold">How SpeakUp works</span>
               <span className="text-sm text-cream/80">Each step, from recording to review</span>
             </Link>
@@ -69,7 +69,7 @@ export function HelpMenu({ onShowAround, canShowAround = true }: {
           {canShowAround && (
             <li>
               <button type="button" onClick={() => { setOpen(false); onShowAround(); }}
-                className="flex min-h-11 w-full cursor-pointer flex-col justify-center rounded-sm px-3 py-2 text-left text-cream hover:bg-night-soft">
+                className="flex min-h-11 w-full cursor-pointer flex-col justify-center rounded-lg px-3 py-2 text-left text-cream hover:bg-night-soft">
                 <span className="font-semibold">Show me around</span>
                 <span className="text-sm text-cream/80">A short guided walkthrough</span>
               </button>

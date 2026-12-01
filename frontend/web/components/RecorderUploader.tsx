@@ -960,7 +960,7 @@ export function RecorderUploader({
               </p>
             </div>
           </div>
-          <div className="rounded-md border-2 border-line bg-pale p-4 on-dark:border-night-line on-dark:bg-night-soft" aria-label="Live speaking pace">
+          <div className="rounded-xl border-2 border-line bg-pale p-4 on-dark:border-night-line on-dark:bg-night-soft" aria-label="Live speaking pace">
             <p className="font-mono text-xs uppercase text-teal on-dark:text-mint">Speaking pace · live estimate</p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <p className="text-3xl font-bold text-ink tabular-nums on-dark:text-cream" aria-label={feedback.pace === null ? "Pace estimate unavailable" : `Estimated pace ${feedback.pace} words per minute`}>{feedback.pace ?? "—"} <span className="font-sans text-sm font-normal">WPM</span></p>
@@ -1025,7 +1025,7 @@ export function RecorderUploader({
       )}
 
       {confirming && (
-        <dialog ref={confirmationDialogRef} onClose={closeConfirmation} onCancel={closeConfirmation} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" data-surface="dark" className="frame-panel m-auto w-[min(92vw,28rem)] rounded-md p-6 shadow-xl backdrop:bg-night/70">
+        <dialog ref={confirmationDialogRef} onClose={closeConfirmation} onCancel={closeConfirmation} aria-labelledby="confirm-take-title" aria-describedby="confirm-take-description" data-surface="dark" className="frame-panel m-auto w-[min(92vw,28rem)] rounded-xl p-6 shadow-xl backdrop:bg-night/70">
           <h3 id="confirm-take-title" className="font-display text-2xl font-bold">{confirming === "discard" ? "Discard this recording?" : confirming === "replace" ? "Replace this recording?" : "Record again?"}</h3>
           <p id="confirm-take-description" className="mt-2 text-[15px] text-cream/85">
             {confirming === "discard" ? "Your recording will be deleted from this page and cannot be recovered."
@@ -1125,7 +1125,7 @@ export function RecorderUploader({
       {showLivePanels && (recording ? livePanels(true) : (
         <>
           {transcriptNotice && <p className="text-sm text-rust on-dark:text-amber" role="status">{transcriptNotice}</p>}
-          <details className="rounded-md border-2 border-line px-4 py-3 on-dark:border-night-line">
+          <details className="rounded-xl border-2 border-line px-4 py-3 on-dark:border-night-line">
             <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink on-dark:text-cream">Live transcript and pace estimate</summary>
             <div className="mt-3">{livePanels(false)}</div>
           </details>

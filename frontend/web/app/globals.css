@@ -3,51 +3,95 @@
 /* Inside a forest panel (data-surface="dark"), whatever the theme. */
 @custom-variant on-dark (&:where([data-surface="dark"], [data-surface="dark"] *));
 
-/* Dusk jungle palette (public/scenery/dusk-jungle-*.webp).
-   Light theme: a parchment page with navy ink. Dark theme: a navy night page
-   with cream ink. In both, task panels are framed navy ("night") with a cream
-   frame, primary actions are amber, and the mascot's violet marks selected
-   states. Every text pairing below is at least 4.5:1 (checked in
-   tests/unit/contrast.test.ts). */
+/* Prehistoric valley palette: a cream page, lighter paper for content,
+   forest green task panels, the mascot's orange for primary actions and its
+   violet for selected states. Every text pairing below is at least 4.5:1. */
 :root {
-  --background: #f3ead7;
-  --foreground: #1c2444;
-  --surface-paper: #f3ead7;
-  --surface-ink: #1c2444;
-  /* Links and accent text: deep jungle green. */
-  --surface-teal: #1b6447;
-  --surface-muted: #4f566f;
-  --surface-line: #d6cbb0;
-  /* Highlighted rows and target bands: a pale amber. */
-  --surface-pale: #f5e6bf;
-  --surface-rust: #9c3a17;
+  --background: #f2e9d4;
+  --foreground: #1d3327;
+  --surface-paper: #f2e9d4;
+  --surface-ink: #1d3327;
+  --surface-teal: #0f6164;
+  --surface-muted: #526358;
+  --surface-line: #d8cfb4;
+  --surface-pale: #e3ebd2;
+  --surface-rust: #a33f1c;
   /* Content surfaces (cards) sit lighter than the page. */
-  --surface-card: #fffaf0;
-  /* Outlines on buttons and frames; the mascot PNG has a near-black outline too. */
-  --surface-outline: #17122a;
+  --surface-card: #fffbf2;
+  /* The mascot PNG has a black outline; buttons and scenery share it. */
+  --surface-outline: #14110d;
   /* Selected states. Sampled from the mascot's circuits, darkened for text. */
   --surface-violet: #6a2ee6;
-  /* Mascot speech bubble and step badges. */
+
+  /* Scenery (components/Scenery.tsx): a turquoise morning over the valley. */
+  --scene-sky-top: #bde8e2;
+  --scene-sky-mid: #e3f3e2;
+  --scene-sky-low: #fdf0cf;
+  --scene-sun: #ffe2a0;
+  --scene-sun-glow: rgb(255 243 207 / 0.7);
+  --scene-mist: rgb(255 255 255 / 0.72);
+  --scene-ridge-far: #a9d6cf;
+  --scene-ridge-mid: #74b8a0;
+  --scene-ridge-mid-line: #4a9079;
+  --scene-hill: #4c9a62;
+  --scene-hill-top: #6bb57c;
+  --scene-hill-line: #2c6b43;
+  --scene-lake: #45c4b6;
+  --scene-lake-line: #1f8a85;
+  --scene-lake-light: #a8ecdf;
+  --scene-ground: #ecdba8;
+  --scene-ground-mark: #d8c184;
+  --scene-rock: #cbc4aa;
+  --scene-rock-mark: #8f8a72;
   --scene-egg: #fff3d6;
-  --scene-outline: #17122a;
+  --scene-egg-spot: #e9c98b;
+  --scene-fern: #46a05f;
+  --scene-fern-deep: #2f7d4a;
+  --scene-fern-rib: #1f5a36;
+  --scene-firefly: transparent;
+  --scene-outline: #14110d;
 }
 
+/* Dark mode is the same valley at dusk. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0e1327;
-  --foreground: #f5eedc;
-  --surface-paper: #0e1327;
-  --surface-ink: #f5eedc;
-  --surface-teal: #93dcb5;
-  --surface-muted: #b3b8ce;
-  --surface-line: #2f3a66;
-  --surface-pale: #262f58;
+  --background: #0f241b;
+  --foreground: #fffaf0;
+  --surface-paper: #0f241b;
+  --surface-ink: #fffaf0;
+  --surface-teal: #8fdccb;
+  --surface-muted: #a8cbbb;
+  --surface-line: #33604a;
+  --surface-pale: #21422f;
   --surface-rust: #f2a476;
-  --surface-card: #182041;
-  --surface-outline: #04060e;
+  --surface-card: #1f4a38;
+  --surface-outline: #050f0a;
   --surface-violet: #c9b6ff;
-  --scene-egg: #fff3d6;
-  --scene-outline: #04060e;
+
+  --scene-sky-top: #0b1d28;
+  --scene-sky-mid: #123a3a;
+  --scene-sky-low: #2a6a5c;
+  --scene-sun: #f6f1d4;
+  --scene-sun-glow: rgb(246 241 212 / 0.14);
+  --scene-mist: rgb(190 233 224 / 0.16);
+  --scene-ridge-far: #1c4b4b;
+  --scene-ridge-mid: #173f3a;
+  --scene-ridge-mid-line: #0f2f2c;
+  --scene-hill: #14382b;
+  --scene-hill-top: #1d4d39;
+  --scene-hill-line: #0a2419;
+  --scene-lake: #1f8f8a;
+  --scene-lake-line: #0e5c5c;
+  --scene-lake-light: #6fe0d0;
+  --scene-ground: #2c4a33;
+  --scene-ground-mark: #223b29;
+  --scene-rock: #40604f;
+  --scene-rock-mark: #25402f;
+  --scene-fern: #23764c;
+  --scene-fern-deep: #185a39;
+  --scene-fern-rib: #0d3a24;
+  --scene-firefly: #ffe58a;
+  --scene-outline: #07140e;
 }
 
 @theme inline {
@@ -61,31 +105,29 @@
   --color-card: var(--surface-card);
   --color-outline: var(--surface-outline);
   --color-violet: var(--surface-violet);
-  /* Violet on navy panels, whatever the theme. */
+  /* Violet on forest panels, whatever the theme (6.9:1 on night). */
   --color-violet-soft: #c9b6ff;
-  /* "Night" is the framed navy used for the header and task panels in both themes. */
-  --color-night: #1c2444;
-  --color-night-line: #3b4672;
-  --color-night-soft: #262f57;
-  /* The cream frame around navy panels, and the dusk accents from the artwork. */
-  --color-frame: #e6d9bb;
-  --color-mauve: #5b4458;
-  --color-sage: #6a8a67;
-  /* Primary actions, and labels on navy panels. */
-  --color-amber: #f6bd3a;
-  /* Scored filler words on navy panels. */
+  /* "Night" is the deep forest green used for the dark panels. */
+  --color-night: #163a2b;
+  --color-night-line: #33604a;
+  --color-night-soft: #1f4a38;
+  /* The mascot's orange: primary buttons and labels on forest panels.
+     "amber" is the name the components use; "peach" is the original name. */
+  --color-peach: #f9a11b;
+  --color-amber: #f9a11b;
+  /* The small label tab ("YOUR GUIDE"): the valley's deep teal. */
+  --color-mauve: #0f6164;
+  /* Scored filler words on the dark listening panel (6.5:1 on night). */
   --color-rose: #ff9eb5;
   --color-mint: #a6e3d2;
   --color-cream: #fffaf0;
   --color-pale: var(--surface-pale);
   --color-rust: var(--surface-rust);
   --font-sans: var(--font-dm-sans);
-  /* Pixel type is for identity and short display headings only. */
-  --font-pixel: var(--font-pixelify);
-  /* The home title only: open, even capitals for a large uppercase headline. */
-  --font-title: var(--font-silkscreen);
-  /* Section headings on task surfaces stay in the reading face (bold). */
-  --font-display: var(--font-dm-sans);
+  /* One rounded display face for the wordmark, titles and headings. */
+  --font-display: var(--font-fredoka);
+  --font-pixel: var(--font-fredoka);
+  --font-title: var(--font-fredoka);
   --font-mono: var(--font-dm-mono);
 }
 
@@ -108,9 +150,21 @@ body {
   font-family: var(--font-dm-sans), sans-serif;
 }
 
-/* ---- Motion ----
-   Small and functional. All of it is off under reduced motion.
+/* ---- Scenery motion ----
+   Slow, small and decorative. All of it is off under reduced motion.
    The mascot is a still image and never animates on its own. */
+.fern-sway {
+  transform-origin: 50% 100%;
+}
+.scene-fireflies span {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--scene-firefly);
+  opacity: 0.7;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .analyzing-dots span {
     animation: analyzing-dot 1.5s infinite;
@@ -120,12 +174,38 @@ body {
   .analyzing-dots span:nth-child(3) { animation-delay: 0.4s; }
 
   .recording-dot { animation: mascot-pulse 1.4s ease-in-out infinite; }
+  .mascot-float { animation: mascot-float 3s ease-in-out infinite; }
+  .fern-sway { animation: fern-sway 6s ease-in-out infinite alternate; }
+  .scene-mist { animation: mist-drift 34s ease-in-out infinite alternate; }
+  .scene-fireflies span { animation: firefly 3.6s ease-in-out infinite; }
+  .scene-fireflies span:nth-child(2n) { animation-delay: -1.2s; }
+  .scene-fireflies span:nth-child(3n) { animation-delay: -2.3s; }
   .analysis-stage-active { animation: stage-highlight 0.75s ease-out; }
   .analysis-stage-check { display: inline-block; animation: stage-check-in 0.3s ease-out; }
 }
 
 @keyframes mascot-pulse {
   0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+@keyframes mascot-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes fern-sway {
+  from { transform: rotate(-1.6deg); }
+  to { transform: rotate(1.6deg); }
+}
+
+@keyframes mist-drift {
+  from { transform: translateX(-26px); }
+  to { transform: translateX(34px); }
+}
+
+@keyframes firefly {
+  0%, 100% { opacity: 0.2; }
   50% { opacity: 1; }
 }
 
@@ -156,10 +236,10 @@ body {
   border: 2px solid var(--scene-outline);
   border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
   background: var(--scene-egg);
-  color: #1c2444;
-  font-family: var(--font-dm-sans), sans-serif;
+  color: #1d3327;
+  font-family: var(--font-fredoka), sans-serif;
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -170,7 +250,7 @@ body {
   border: 2px solid var(--scene-outline);
   border-radius: 1rem;
   background: var(--scene-egg);
-  color: #1c2444;
+  color: #1d3327;
   padding: 0.75rem 1rem;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -196,69 +276,6 @@ body {
     left: calc(50% - 7px);
     transform: rotate(45deg);
   }
-}
-
-/* The artwork sits on its own colours: if it is slow or fails, text over it
-   still has a dark, legible background. */
-.dusk-scene {
-  background: linear-gradient(180deg, #1b2350 0%, #3a3266 45%, #1a2a24 72%, #11161f 100%);
-}
-
-/* ---- Home scene ----
-   Shade only behind the copy, so the artwork shows through elsewhere. Phones
-   shade the top (the copy sits above the scene); wider screens shade the left. */
-/* The scene layer runs 12rem past the hero and fades out over its last stretch,
-   into whichever page colour is behind it, so the jungle eases into the content
-   instead of stopping at an edge. */
-.hero-scene {
-  mask-image: linear-gradient(180deg, #000 calc(100% - 22rem), rgb(0 0 0 / 0.55) calc(100% - 11rem), transparent 100%);
-}
-.hero-shade {
-  background:
-    linear-gradient(180deg, rgb(14 19 39 / 0.72) 0%, rgb(14 19 39 / 0.38) 38%, rgb(14 19 39 / 0) 58%);
-}
-@media (min-width: 48rem) {
-  .hero-shade {
-    background:
-      linear-gradient(90deg, rgb(14 19 39 / 0.8) 0%, rgb(14 19 39 / 0.55) 34%, rgb(14 19 39 / 0) 58%);
-  }
-}
-/* The second line of the title, in the warm light of the sunset. */
-.hero-accent {
-  color: #ffd56b;
-}
-/* The pixel headline gets a hard navy outline and a solid drop shadow, as pixel
-   game titles do, so busy foliage behind it cannot break up the thin letters.
-   Body text keeps a soft shadow. */
-.hero-copy h1 {
-  letter-spacing: 0.01em;
-  word-spacing: -0.15em;
-  text-shadow:
-    1.5px 0 0 #0e1327, -1.5px 0 0 #0e1327, 0 1.5px 0 #0e1327, 0 -1.5px 0 #0e1327,
-    3px 3px 0 #0e1327,
-    0 0 24px rgb(14 19 39 / 0.6);
-}
-.hero-copy p {
-  text-shadow: 0 1px 2px rgb(14 19 39 / 0.8), 0 0 18px rgb(14 19 39 / 0.55);
-}
-
-/* Fireflies over the scene: tiny warm lights that fade in and out slowly.
-   Under reduced motion they stay as faint still points. */
-.firefly {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  background: #ffd76a;
-  box-shadow: 0 0 6px 2px rgb(255 200 90 / 0.55);
-  opacity: 0.35;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .firefly { animation: firefly-glow 4.8s ease-in-out infinite; }
-}
-@keyframes firefly-glow {
-  0%, 100% { opacity: 0.1; }
-  45% { opacity: 0.95; }
-  60% { opacity: 0.8; }
 }
 
 /* ---- Walkthrough ----
@@ -293,7 +310,7 @@ body {
 }
 /* The welcome dims the page behind it; the native dialog makes it inert. */
 .walkthrough-dialog::backdrop {
-  background: rgb(14 19 39 / 0.55);
+  background: rgb(15 36 27 / 0.55);
 }
 @media (prefers-reduced-motion: no-preference) {
   /* The guide arrives, and bobs slightly while its words appear. Nothing loops after that. */
@@ -316,31 +333,30 @@ body {
   50% { translate: 0 -3px; }
 }
 
-/* A framed navy panel, like the guide's dialogue box in the artwork: a cream
-   frame between two dark outlines. Navy in both themes. */
+/* A forest panel, as the older task panels were drawn (rounded-3xl, a bold
+   outline, deep forest green). Forest in both themes. Unlayered, so it wins
+   over any radius utility on the element. */
 .frame-panel {
   color-scheme: dark;
-  border: 3px solid var(--color-frame);
+  border: 2px solid var(--surface-outline);
+  border-radius: 1.5rem;
   background: var(--color-night);
-  box-shadow: 0 0 0 2px var(--surface-outline), inset 0 0 0 2px var(--surface-outline);
   color: var(--color-cream);
 }
-/* The guide's portrait: a small window onto the dusk jungle (sunset over the lake
-   and waterfall) in a cream frame. A fade toward the bottom keeps the dinosaur
-   readable in front of it; the navy underneath shows if the image fails. */
+/* The guide's portrait: a small window onto the valley (morning sky over
+   sandy ground; dusk in dark mode), drawn from the scenery tokens. */
 .frame-portrait {
-  border: 3px solid var(--color-frame);
+  border: 2px solid var(--surface-outline);
+  border-radius: 1rem;
   background:
-    linear-gradient(180deg, rgb(14 19 39 / 0) 35%, rgb(14 19 39 / 0.6) 100%),
-    url("/scenery/guide-portrait-320.webp") center / cover,
-    var(--color-night);
-  box-shadow: 0 0 0 2px var(--surface-outline);
+    linear-gradient(180deg, transparent 72%, var(--scene-ground) 72%),
+    linear-gradient(180deg, var(--scene-sky-top) 0%, var(--scene-sky-mid) 45%, var(--scene-sky-low) 72%);
 }
-/* The small label tab on a framed panel ("YOUR GUIDE"). */
+/* The small label tab on a forest panel ("YOUR GUIDE"). */
 .frame-tab {
   display: inline-block;
-  border: 2px solid var(--color-frame);
-  box-shadow: 0 0 0 2px var(--surface-outline);
+  border: 2px solid var(--surface-outline);
+  border-radius: 999px;
   background: var(--color-mauve);
   color: var(--color-cream);
   padding: 0.25rem 0.75rem;
@@ -454,13 +470,9 @@ label:has(input.sr-only:focus-visible) {
   transform: scale(0.97);
 }
 
-/* Buttons: game-style blocks. A bold outline, a light edge along the top, a
-   darker bevel along the bottom, and a flat shadow that the press pushes into. */
+/* Buttons: a bold outline and a flat shadow that the press pushes into. */
 .btn {
-  box-shadow:
-    inset 0 2px 0 rgb(255 255 255 / 0.35),
-    inset 0 -4px 0 rgb(23 18 42 / 0.22),
-    0 3px 0 var(--color-outline);
+  box-shadow: 0 3px 0 var(--color-outline);
   transition: transform var(--duration-press) var(--ease-out), box-shadow var(--duration-press) var(--ease-out),
     filter var(--duration-press) ease;
 }
@@ -472,18 +484,13 @@ label:has(input.sr-only:focus-visible) {
   .btn:hover:not(:disabled) {
     filter: brightness(1.06);
     transform: translateY(-2px);
-    box-shadow:
-      inset 0 2px 0 rgb(255 255 255 / 0.35),
-      inset 0 -4px 0 rgb(23 18 42 / 0.22),
-      0 5px 0 var(--color-outline);
+    box-shadow: 0 5px 0 var(--color-outline);
   }
 }
 .btn:active:not(:disabled),
 .btn:hover:active:not(:disabled) {
   transform: translateY(2px) scale(0.98);
-  box-shadow:
-    inset 0 2px 0 rgb(23 18 42 / 0.15),
-    0 1px 0 var(--color-outline);
+  box-shadow: 0 1px 0 var(--color-outline);
 }
 
 /* Current transcript sentence: a colour change, not movement. */
@@ -548,10 +555,7 @@ label:has(input.sr-only:focus-visible) {
     transform: none;
   }
   .btn:hover:not(:disabled) {
-    box-shadow:
-      inset 0 2px 0 rgb(255 255 255 / 0.35),
-      inset 0 -4px 0 rgb(23 18 42 / 0.22),
-      0 3px 0 var(--color-outline);
+    box-shadow: 0 3px 0 var(--color-outline);
   }
   .rubric-panel {
     transition: opacity var(--duration-ui) ease;

@@ -5,22 +5,21 @@ import { NavLinkList, NavLinks } from "@/components/NavLinks";
 import { pageColumn } from "@/components/PageHeading";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-// The header is navy in both themes, like the frame around the dusk scenery,
-// so the wordmark and controls read the same on every page.
+// The header sits on the page colour with a ground line beneath it, as in the
+// valley design, so the wordmark and controls follow the theme.
 export function SiteNav() {
   // Builds without an API URL run on bundled sample data; say so on every page of a public link.
   const sampleDataBuild = !process.env.NEXT_PUBLIC_SPEAKUP_API_URL;
   return (
     <>
       {sampleDataBuild && (
-        <p role="note" className="text-balance bg-night-soft px-4 py-1.5 text-center font-mono text-xs text-mint">
+        <p role="note" className="text-balance bg-night px-4 py-1.5 text-center font-mono text-xs text-mint">
           SAMPLE-DATA DEMO · Recordings stay in your browser. Sign-in and AWS analysis are off.
         </p>
       )}
-      <header data-surface="dark" className="sticky top-0 z-50 border-b-2 border-outline bg-night">
+      <header className="sticky top-0 z-50 border-b-2 border-line bg-background">
         <div className={`${pageColumn} grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-2.5 sm:flex sm:flex-wrap sm:justify-between md:py-3`}>
-          <Link href="/" className="flex min-h-11 items-center gap-2.5 font-pixel text-[26px] leading-none font-bold tracking-wide text-cream uppercase">
-            <span aria-hidden="true" className="size-4 border-2 border-outline bg-amber" />
+          <Link href="/" className="flex min-h-11 items-center font-display text-[28px] leading-none font-bold tracking-tight text-ink">
             SpeakUp
           </Link>
           <nav aria-label="Main" className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-3.5 text-[13px] font-semibold max-[380px]:gap-x-2.5 max-[380px]:text-[12.5px] max-[340px]:gap-x-2 max-[340px]:text-[12px] sm:order-2 sm:basis-auto sm:gap-7 sm:text-sm sm:tracking-wide">

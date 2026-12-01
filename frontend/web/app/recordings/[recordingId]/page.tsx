@@ -152,7 +152,7 @@ function ResultsContent() {
       )}
 
       {/* 4. Review: listen, replay moments and read along in one place */}
-      <section aria-labelledby="listen-heading" data-surface="dark" className="frame-panel w-full rounded-md p-4 sm:p-7">
+      <section aria-labelledby="listen-heading" data-surface="dark" className="frame-panel w-full rounded-xl p-4 sm:p-7">
         <div className={`grid gap-x-8 gap-y-7 ${review ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : ""}`}>
           <div className="flex min-w-0 flex-col gap-5">
             <h2 id="listen-heading" className="font-display text-2xl font-bold text-cream">Listen back</h2>
@@ -174,7 +174,7 @@ function ResultsContent() {
               }} />
             </div>
             {selectedMoment && (
-              <div key={selectedMoment.id} className="appear rounded-md border-2 border-night-line bg-night-soft p-4 text-mint" aria-live="polite">
+              <div key={selectedMoment.id} className="appear rounded-xl border-2 border-night-line bg-night-soft p-4 text-mint" aria-live="polite">
                 <p className="font-mono text-xs uppercase text-amber">{selectedMoment.kind === "strength" ? "Strength" : "Try this"} · {selectedMoment.text}</p>
                 <p className="mt-2 text-[15px]">{selectedMoment.observation}</p>
                 <p className="mt-1 text-[15px] text-cream"><span className="font-semibold">Next step:</span> {selectedMoment.next_step}</p>

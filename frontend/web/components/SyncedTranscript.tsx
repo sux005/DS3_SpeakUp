@@ -137,7 +137,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
       <div className="relative">
       <ol
         ref={listRef}
-        className="relative max-h-[480px] overflow-y-auto overscroll-contain rounded-lg border-2 border-night-line lg:max-h-[580px]"
+        className="relative max-h-[480px] overflow-y-auto overscroll-contain rounded-2xl border-2 border-night-line lg:max-h-[580px]"
         aria-label="Transcript sentences"
         onWheel={stopFollowing}
         onTouchMove={stopFollowing}
@@ -173,7 +173,7 @@ export function SyncedTranscript({ sentences, pauses, moments = [], currentTime,
                         <Fragment key={wordIndex}>
                           <span
                             data-start={word.start}
-                            className={`rounded-sm ${word.filler ? "font-semibold text-rose" : ""} ${
+                            className={`rounded-lg ${word.filler ? "font-semibold text-rose" : ""} ${
                               marked ? "underline decoration-mint decoration-2 underline-offset-4" : ""
                             }`}
                           >

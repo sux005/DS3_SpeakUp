@@ -43,8 +43,8 @@ describe("MascotCoach", () => {
   it("shows the bubble text beside the given pose", () => {
     const { container } = render(<MascotCoach state="recording">Ready to record.</MascotCoach>);
     expect(screen.getByText("Ready to record.")).toBeTruthy();
-    // The pixel guide stands in for every pose until matching pixel poses exist; the pose is kept.
-    expect(container.querySelector('img[data-mascot="pixel-neutral"]')).toBeTruthy();
+    // The original artwork shows the pose itself.
+    expect(container.querySelector('[data-mascot="recording"]')).toBeTruthy();
     expect(container.querySelector('[data-pose="recording"]')).toBeTruthy();
   });
 
@@ -74,10 +74,10 @@ describe("MascotState", () => {
 
   it("keeps the neutral image for every tone and marks the state with a badge", () => {
     const { container, rerender } = render(<MascotState tone="error" message="Failed." />);
-    expect(container.querySelector('[data-mascot="pixel-neutral"]')).toBeTruthy();
+    expect(container.querySelector('[data-mascot="neutral"]')).toBeTruthy();
     expect(container.querySelectorAll("svg")).toHaveLength(1);
     rerender(<MascotState tone="loading" message="Working." />);
-    expect(container.querySelector('[data-mascot="pixel-neutral"]')).toBeTruthy();
+    expect(container.querySelector('[data-mascot="neutral"]')).toBeTruthy();
     expect(container.querySelector(".analyzing-dots")).toBeTruthy();
     rerender(<MascotState message="Nothing yet." />);
     expect(container.querySelector("svg")).toBeNull();

@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import type { MascotState } from "@/components/Mascot";
-import { PixelGuide } from "@/components/PixelGuide";
+import { Mascot, type MascotState } from "@/components/Mascot";
 
 /**
  * The guide in a supporting role beside a task: its framed portrait, with an
@@ -15,7 +14,7 @@ export function MascotCoach({ state, children }: { state: MascotState; children?
       <div aria-hidden="true" data-pose={state} className="frame-portrait w-24 shrink-0 p-1.5 md:w-40 md:p-2">
         {/* One consistent character: the pixel guide, until matching pixel poses for
             recording and results exist (the state is kept for when they do). */}
-        <PixelGuide flip className="w-full" sizes="(min-width: 768px) 160px, 96px" />
+        <Mascot state={state} flip className="w-full" sizes="(min-width: 768px) 160px, 96px" />
       </div>
     </div>
   );
