@@ -20,7 +20,7 @@ import {
   getTakes, isRemoved, notFoundDetail } from "@/lib/recordings";
 import type { Take } from "@/lib/types";
 
-const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_132px]";
+const columns = "md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1.3fr)_auto]";
 
 function TakeResult({ take }: { take: Take }) {
   const m = take.summary_metrics;
@@ -112,7 +112,7 @@ function ProjectContent() {
                 <span className={`text-base tabular-nums ${take.status === "FAILED" ? "text-rust" : "text-teal"}`}>
                   <TakeResult take={take} />
                 </span>
-                <span className="mt-1.5 md:mt-0">
+                <span className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-2 md:mt-0">
                   <TakeAction take={take} />
                   <RecordingActions recording={take} label={`${project.project_title} · ${takeName(take)}`} />
                 </span>

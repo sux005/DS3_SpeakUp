@@ -7,13 +7,14 @@ import { pause, summaryMetrics } from "../fixtures";
 const harness = vi.hoisted(() => ({
   params: { recordingId: "recording-1" },
   store: {
+    limits: { deleted_recovery_days: 30 },
     projects: [] as Project[], recordings: [] as Recording[], reviews: {} as Record<string, RecordingReview>, audioUrls: {} as Record<string, string>,
     ready: true, live: true, error: undefined as string | undefined,
     refreshRecording: vi.fn(() => Promise.resolve()), loadReview: vi.fn(() => Promise.resolve()), loadAudio: vi.fn(() => Promise.resolve()),
   },
 }));
 
-vi.mock("next/navigation", () => ({ useParams: () => harness.params }));
+vi.mock("next/navigation", () => ({ useParams: () => harness.params, useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("next/image", () => ({ default: (props: Record<string, unknown>) => createElement("img", { ...props, alt: String(props.alt ?? "") }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/components/PageHeading", () => ({
