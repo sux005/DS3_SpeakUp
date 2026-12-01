@@ -98,6 +98,19 @@ describe("ProgressCharts", () => {
     expect(document.body.textContent).not.toContain("NaN");
   });
 
+  it("calls two measured attempts a change, not a trend, and gives each measure's change", () => {
+    render(<ProgressCharts takes={[take("take1", 120), take("take2"), take("take3", 145)]} />);
+    expect(screen.getByText(/this shows the change between them, not yet a trend/)).toBeTruthy();
+    expect(screen.getByText("+25 WPM")).toBeTruthy();
+    expect(screen.getAllByText(/Change from Take 01:/)).toHaveLength(3);
+  });
+
+  it("drops the two-attempt note once there are three measured attempts", () => {
+    render(<ProgressCharts takes={[take("take1", 120), take("take2", 130), take("take3", 145)]} />);
+    expect(screen.queryByText(/not yet a trend/)).toBeNull();
+    expect(screen.queryByText(/Change from/)).toBeNull();
+  });
+
   it("summarises a single scored attempt instead of drawing a one-point trend", () => {
     render(<ProgressCharts takes={[take("take4", 140)]} />);
     expect(screen.getByRole("heading", { name: "Latest scored attempt" })).toBeTruthy();

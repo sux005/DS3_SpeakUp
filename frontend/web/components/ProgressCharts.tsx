@@ -124,9 +124,14 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
   return (
     <section className="flex w-full flex-col gap-5">
       <h2 className="font-display text-2xl font-bold text-ink">Your practice, over time.</h2>
+      {/* Two points are a change, not a trend; say so rather than imply one. */}
+      {measured.length === 2 && (
+        <p className="-mt-2 text-[15px] text-muted">Two measured attempts so far: this shows the change between them, not yet a trend.</p>
+      )}
       <div className="grid w-full gap-x-8 gap-y-7 md:grid-cols-3">
         {charts.map((chart) => {
           const values = measured.map((t) => chart.value(t.summary_metrics!));
+          const change = measured.length === 2 ? Math.round((values[1] - values[0]) * 100) / 100 : null;
           return (
             <div key={chart.key} className="flex flex-col gap-2">
               <h3 className="text-[17px] font-bold text-ink">{chart.title}</h3>
@@ -142,6 +147,11 @@ export function ProgressCharts({ takes, single = "summary" }: { takes: Take[]; s
                   );
                 })}
               </p>
+              {change !== null && (
+                <p className="text-sm text-ink">
+                  Change from {formatTake(measured[0].take)}: <span className="font-semibold tabular-nums">{change > 0 ? "+" : ""}{change} {chart.unit}</span>
+                </p>
+              )}
               <p className="text-sm text-muted">{chart.note}</p>
             </div>
           );
