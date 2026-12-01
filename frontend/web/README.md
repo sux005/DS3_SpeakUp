@@ -175,6 +175,25 @@ The mascot is the approved artwork in `public/mascot/`: three transparent PNGs, 
 
 `components/Mascot.tsx` crops each file to its artwork, so all three draw at the same size and sit on the same baseline. The image never changes with state. State is shown beside it in ordinary text and small badges: `MascotState` adds loading dots or a warning badge, `MascotCoach` adds a speech bubble, and the recorder shows a red dot and timer. Do not redraw the mascot, recolour it or add expressions; to change it, replace the PNGs and update the `ART` bounds in `Mascot.tsx`. `app/icon.png` and `app/apple-icon.png` are crops of the neutral file's head.
 
+## Known issue: an unexpected pause in one browser test
+
+The browser test "replays a pause from the word before it, in a real audio
+element" (`e2e/demo-flow.spec.ts`) occasionally fails because playback stops
+early. In logged runs, the audio element received a `pause` event while it was
+healthy:
+- it had enough data, and there was no buffering, error or end event;
+- the element was not replaced and the page was not hidden;
+- no call went through the element's `pause()` method.
+
+Those causes are ruled out for the logged runs. Not ruled out:
+- the browser's media handling;
+- the test's silent audio, served through request interception;
+- the test's fixed timing.
+
+The cause is unknown. Whether pauses on the hosted site are related is also
+unknown, because no hosted session has been logged. When it fails, keep the
+test output before rerunning.
+
 ## Code map
 
 | Path | Purpose |
