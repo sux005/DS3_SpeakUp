@@ -7,7 +7,7 @@
 
 import { useId } from "react";
 import { ButtonLink } from "@/components/Button";
-import { Mascot } from "@/components/Mascot";
+import { PixelGuide } from "@/components/PixelGuide";
 import { replayStart } from "@/lib/markers";
 import { formatClock } from "@/lib/recordings";
 import { buildEvidence, buildNextStep, buildTakeaway, type Source, type TakeawayLine } from "@/lib/takeaway";
@@ -103,7 +103,7 @@ export function Takeaway({ review, metrics, canSeek, onSeek }: {
     ? review.feedback.feedback : null;
   return (
     <section aria-labelledby="takeaway-heading" className="flex w-full gap-5 sm:gap-7">
-      <span aria-hidden="true" className="frame-portrait hidden w-24 shrink-0 self-start p-1.5 sm:block md:w-28"><Mascot state="results" className="w-full" sizes="112px" /></span>
+      <span aria-hidden="true" className="frame-portrait hidden w-24 shrink-0 self-start p-1.5 sm:block md:w-28"><PixelGuide className="w-full" sizes="112px" /></span>
       <div className="flex min-w-0 flex-1 flex-col gap-4">
         <h2 id="takeaway-heading" className="font-display text-2xl font-bold text-ink">Your takeaway</h2>
         {takeaway.overview.filter((text) => text !== detailedCoaching).map((text) => <p key={text} className="text-[17px] text-ink">{text}</p>)}
