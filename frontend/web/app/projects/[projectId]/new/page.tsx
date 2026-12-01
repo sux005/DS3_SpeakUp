@@ -52,7 +52,7 @@ function NewAttemptContent() {
         <div className="flex min-w-0 flex-1 flex-col gap-6">
           <div className="flex flex-col gap-1.5">
             <h2 id="add-audio-title" className="font-display text-2xl font-bold text-cream">Add your audio</h2>
-            <p className="max-w-xl text-cream/85">Preview or discard your audio before starting the review.</p>
+            <p className="max-w-xl text-cream/85">Record or upload another practice of this talk, then preview it before submitting.</p>
           </div>
           <RecorderUploader
             live={live}
@@ -63,7 +63,7 @@ function NewAttemptContent() {
             onStatusChange={setStatus}
             onErrorChange={setRecorderError}
           />
-          <p className="text-sm text-cream/80">{live ? "Audio is uploaded securely for processing." : "Audio stays in this browser session and is not uploaded to AWS."}</p>
+
         </div>
         <MascotCoach state="recording">{guideLine(status, recorderError)}</MascotCoach>
       </section>

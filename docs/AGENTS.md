@@ -341,5 +341,12 @@ before the frontend. Permanent deletion requires typed exact recording-ID
 confirmation. Test with mocks or disposable fixtures, preserving real saved
 data. Sample mode keeps its own persisted deletion state and makes no AWS
 requests. Regular descriptions are optional; warm-up descriptions remain
-automatic. The submission label is Score Audio, and short takes remain
-Not scored.
+automatic. Account-mode submission is Score Audio across home, warm-up, and New attempt;
+sample-mode submission is Analyze demo recording. Before capture, explain the
+90–110 second aim and 60-second measured-speaking-time eligibility rule, excluding
+pauses. Short takes remain Not scored. Your attempts prioritizes a green Review
+button and keeps Move to Trash in a per-take actions menu. The review header uses
+the same menu and returns to the presentation with a status message after
+successful deletion. Failure keeps the review and confirmation error visible.
+Preserve the inline dinosaur introduction. Results link to New attempt in the
+same presentation for comparison.

@@ -85,7 +85,7 @@ export default function PracticePage() {
         crumbHref="/"
         title="2-minute practice speech"
         plainTitle
-        subtitle="Talk about the topic below for up to two minutes. Your warm-up gives you a starting point. It’s saved under My presentations: open it and choose New attempt to compare your practice."
+        subtitle="Talk about the topic below for up to two minutes. This guided warm-up gives you a topic to try. Submitting saves it as a presentation under My presentations: open it and choose New attempt to compare your practice."
       />
 
       {/* The topic reads as open text above the one contained workspace, the recorder. */}
@@ -115,7 +115,7 @@ export default function PracticePage() {
           <div className="flex flex-col gap-1.5">
             <h2 id="record-title" className="font-display text-2xl font-bold text-cream">Record when you’re ready</h2>
             <p className="max-w-xl text-cream/85">Take a few seconds to think first if you like. Recording stops on its own at 2:00, or stop early when you’re done.</p>
-            {configured && !user && <p className="max-w-xl text-cream/85">You’ll sign in before your score is saved, so you can track progress over time.</p>}
+            {configured && !user && <p className="max-w-xl text-cream/85">You’ll sign in when you submit, so your recording and results can be saved to your account.</p>}
           </div>
           {/* The recorder already shows a failed save; announce it once. */}
           {error && error !== recorderError?.message && <p className="text-sm font-semibold text-amber" role="alert">{error}</p>}
@@ -124,7 +124,7 @@ export default function PracticePage() {
             maxAudioBytes={limits.max_audio_upload_bytes}
             maxAudioDurationSeconds={PRACTICE_SECONDS}
             allowUpload={false}
-            submitLabel="Score my practice speech"
+            submitLabel={live ? "Score Audio" : "Analyze demo recording"}
             onStatusChange={onStatusChange}
             onErrorChange={setRecorderError}
             onSubmit={submit}

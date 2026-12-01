@@ -23,6 +23,7 @@ const harness = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useParams: () => harness.params,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => harness.router,
 }));
 vi.mock("next/image", () => ({ default: (props: Record<string, unknown>) => createElement("img", { ...props, alt: String(props.alt ?? "") }) }));
@@ -30,7 +31,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: st
 vi.mock("@/components/PageHeading", () => ({
   pageColumn: "",
   PageShell: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
-  PageHeading: ({ crumb, title, subtitle }: { crumb: string; title: React.ReactNode; subtitle: string }) => <header><span>{crumb}</span><h1>{title}</h1><p>{subtitle}</p></header>,
+  PageHeading: ({ crumb, title, subtitle, action }: { crumb: string; title: React.ReactNode; subtitle: string; action?: React.ReactNode }) => <header><span>{crumb}</span><h1>{title}</h1>{action}<p>{subtitle}</p></header>,
 }));
 vi.mock("@/components/RecorderUploader", () => ({
   RecorderUploader: (() => {
@@ -303,7 +304,7 @@ describe("home and project routes", () => {
     fireEvent.change(screen.getByPlaceholderText("Defaults to today’s date"), { target: { value: "  Talk  " } });
     expect(harness.store.createProject).not.toHaveBeenCalled();
     expect(harness.store.createRecording).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
     expect(harness.store.createProject).toHaveBeenCalledWith("Talk", "");
     await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalled());
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/created-recording/analyzing"));
@@ -401,7 +402,7 @@ describe("home and project routes", () => {
       .mockReturnValue("retry-recording");
     render(<Home />);
     fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
-    const submit = screen.getByRole("button", { name: "Score Audio" });
+    const submit = screen.getByRole("button", { name: "Analyze demo recording" });
     fireEvent.click(submit);
     await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(1));
     fireEvent.click(submit);
@@ -457,7 +458,7 @@ describe("home and project routes", () => {
   it("submits a new attempt for the current project and navigates to its status", async () => {
     render(<NewAttemptPage />);
     expect(screen.getByRole("heading", { name: "Record or upload" })).toBeTruthy();
-    expect(screen.getByText(/preview or discard your audio/i)).toBeTruthy();
+    expect(screen.getByText(/preview it before submitting/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
     expect(harness.store.createRecording).toHaveBeenCalledWith("project-1", expect.any(Blob), "test.wav");
     await waitFor(() => expect(harness.router.push).toHaveBeenCalledWith("/recordings/created-recording/analyzing"));
@@ -522,7 +523,7 @@ describe("results route", () => {
     harness.store.recordings = [recording("example-strong", "COMPLETE", "example-project")];
     render(<ResultsPage />);
     expect(screen.getByRole("heading", { name: "Example review" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Practice again →" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New attempt →" })).toBeNull();
     expect(screen.queryByTestId("charts")).toBeNull();
   });
   it("shows no-analysis messaging for a complete local recording", () => {
@@ -530,7 +531,7 @@ describe("results route", () => {
     expect(screen.getByRole("heading", { name: "Your demo recording" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Analysis is not connected" })).toBeTruthy();
     expect(screen.queryByText("Transcript")).toBeNull();
-    expect(screen.getByRole("link", { name: "Practice again →" }).getAttribute("href")).toBe("/projects/project-1/new");
+    expect(screen.getAllByRole("link", { name: "New attempt →" })[0].getAttribute("href")).toBe("/projects/project-1/new");
   });
 
   it("renders review categories, transcript, and selected feedback moments", () => {
@@ -564,9 +565,9 @@ describe("results route", () => {
     const review = screen.getByRole("region", { name: "Listen back" });
     expect(within(review).getByRole("heading", { name: "Moments to replay" })).toBeTruthy();
     expect(within(review).getByText("Hello.")).toBeTruthy();
-    // One "Practice again" in the header; the next step has its own wording.
-    expect(screen.getAllByRole("link", { name: "Practice again →" })).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Record another attempt →" }).getAttribute("href")).toBe("/projects/project-1/new");
+    // Both entry points add an attempt to this presentation.
+    expect(screen.getAllByRole("link", { name: "New attempt →" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "New attempt →" })[0].getAttribute("href")).toBe("/projects/project-1/new");
     fireEvent.click(screen.getByRole("button", { name: "Strength" }));
     expect(screen.getAllByText("Clear")).toHaveLength(3);
     expect(screen.getByText(/Repeat/)).toBeTruthy();
@@ -639,11 +640,11 @@ it("keeps the optional description and take after failure and reuses the present
   render(<Home />);
   fireEvent.click(screen.getByRole("button", { name: "+ New presentation" }));
   fireEvent.change(screen.getByLabelText("Description (optional)"), { target: { value: "My practice goals" } });
-  fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
   await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(1));
   expect(harness.store.createProject).toHaveBeenCalledWith(expect.any(String), "My practice goals");
   expect((screen.getByLabelText("Description (optional)") as HTMLTextAreaElement).value).toBe("My practice goals");
-  fireEvent.click(screen.getByRole("button", { name: "Score Audio" }));
+  fireEvent.click(screen.getByRole("button", { name: "Analyze demo recording" }));
   await waitFor(() => expect(harness.store.createRecording).toHaveBeenCalledTimes(2));
   expect(harness.store.createProject).toHaveBeenCalledTimes(1);
 });

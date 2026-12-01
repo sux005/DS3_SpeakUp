@@ -120,7 +120,7 @@ async function installLiveApi(page: Page, options: {
         return;
       }
       if (path === `/projects/${projectId}/recordings`) {
-        await json(route, { items: projectCreated && uploadReserved ? [recording(options.statuses[0])] : [] });
+        await json(route, { items: projectCreated && uploadReserved ? [recording(options.statuses[0], options.statuses[0] === "FAILED" ? "Transcription failed" : undefined)] : [] });
         return;
       }
       if (path === "/projects" && request.method() === "POST") {

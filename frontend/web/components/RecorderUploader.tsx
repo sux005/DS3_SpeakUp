@@ -986,6 +986,11 @@ export function RecorderUploader({
     <section data-tour="recorder" className="flex w-full flex-col gap-5" aria-label={live ? "Recording upload" : "Demo recording upload"}>
       {/* Each control sits with the limits that apply to it. Once audio is ready,
           these move below the preview as secondary actions. */}
+      {!selected && !recording && !preparing && countdown === null && <div className="max-w-xl space-y-1 text-sm text-muted on-dark:text-cream/85">
+        <p>For scores, aim to speak for 90–110 seconds. Shorter recordings still get a transcript and measurements.</p>
+        <p>Scores require at least 60 seconds of measured speaking time, excluding detected pauses. The recording timer includes pauses.</p>
+        {!live && <p>In this sample-data demo, new audio gets simulated analysis.</p>}
+      </div>}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
           {/* While the microphone opens this same button becomes Cancel, so it keeps focus
@@ -1081,7 +1086,7 @@ export function RecorderUploader({
             const seconds = event.currentTarget.duration;
             if (selected instanceof File && Number.isFinite(seconds)) setFileSeconds(seconds);
           }} />}
-          {readyLayout && <p className={hint}>{live ? "Submitting sends this recording to SpeakUp for a transcript, scores and coaching." : "Demo only. Nothing is sent to AWS."}</p>}
+          {readyLayout && <p className={hint}>{live ? "Score Audio uploads this recording for a transcript, measurements and feedback. Scores require at least 60 seconds of measured speaking time, excluding detected pauses." : "Demo only. Nothing is sent to AWS."}</p>}
           <div className="flex flex-wrap gap-3">
             <button ref={submitButtonRef} type="button" className={buttonClass("primary")} disabled={submitting || disabled || preparing || countdown !== null} onClick={submitSelection}>
               {submitting ? "Saving…" : submitLabel}

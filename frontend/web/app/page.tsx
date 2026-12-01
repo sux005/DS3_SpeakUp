@@ -248,6 +248,7 @@ export default function Home() {
               </Button>
               {!firstVisit && <ButtonLink variant="secondary" href="/practice" data-tour="start-practice">2-minute practice</ButtonLink>}
             </div>
+            <p className="max-w-lg text-sm text-cream/85">A presentation keeps all your practice recordings of the same talk together.</p>
             <div className="text-[15px]">
               <HelpMenu onShowAround={replay} canShowAround={tour !== null && !showWelcome && !coaching && !creating} />
             </div>
@@ -259,7 +260,7 @@ export default function Home() {
       <ContextTips area="recorder" steps={RECORDER_TIPS} ready={creating && recorderStatus === "idle" && !signInOpen && !coaching && !showWelcome} />
 
       <div className={`${pageColumn} relative flex flex-col items-start gap-8 pt-8 pb-4 ${nothingBelowHero ? "hidden" : ""}`}>
-        {!signedOut && <Link href="/trash" className="nav-link text-teal underline">Trash</Link>}
+        {!signedOut && <Link href="/trash" className="nav-link text-sm text-muted underline">Trash</Link>}
         {creating && (
           <section ref={newPresentationRef} id="new-presentation" data-surface="dark" className="frame-panel relative z-10 flex w-full flex-col gap-8 rounded-md p-6 md:flex-row md:items-end md:gap-10 md:p-8">
             {/* The same framed navy panel, with the guide, as every other recorder. */}
@@ -267,7 +268,7 @@ export default function Home() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-2xl font-bold text-cream">Start with your audio</h2>
-                <p className="mt-1.5 text-cream/85">Upload a file or record now. Submitting uploads your audio for transcription, measurements and feedback. We’ll create the presentation when you submit.</p>
+                <p className="mt-1.5 text-cream/85">Record or upload your own talk, then preview it. We’ll create the presentation when you submit.</p>
               </div>
               {/* The hero's Cancel can be scrolled out of view; this cancels from where you are.
                   Top right of the whole panel on wider screens, beside the heading on phones. */}
@@ -288,7 +289,7 @@ export default function Home() {
             </label>
             <RecorderUploader live={live} maxAudioBytes={limits.max_audio_upload_bytes}
               maxAudioDurationSeconds={limits.max_audio_duration_seconds}
-              submitLabel="Score Audio"
+              submitLabel={live ? "Score Audio" : "Analyze demo recording"}
               onStatusChange={setRecorderStatus}
               onErrorChange={setRecorderError}
               onSubmit={startPresentation} />
