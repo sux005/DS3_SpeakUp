@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { ButtonLink } from "@/components/Button";
 import { AnalyzingSkeleton } from "@/components/LoadingSkeleton";
-import { PixelGuide } from "@/components/PixelGuide";
+import { Mascot } from "@/components/Mascot";
 import { MascotState } from "@/components/MascotState";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeading, PageShell } from "@/components/PageHeading";
@@ -113,7 +113,7 @@ function AnalyzingContent() {
         : finished >= 4 ? "Analysis complete. Your results are ready."
         : `Step ${finished + 1} of ${stages.length}: ${stages[finished].title}.`}</p>
       {!failed && !removed && (
-        <section data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-md p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages">
+        <section data-surface="dark" className="frame-panel flex w-full flex-col gap-8 rounded-xl p-4 sm:p-6 md:flex-row md:gap-12 md:p-12" aria-label="Analysis stages">
           <ol className="min-w-0 flex-1">
             {stages.map((stage, index) => (
               <li key={stage.title} className={`analysis-stage relative flex min-h-[100px] items-start gap-5 border-b border-night-line p-4 last:border-b-0 sm:p-5 ${index === finished && finished < 4 ? "analysis-stage-active" : ""}`} aria-current={index === finished && finished < 4 ? "step" : undefined}>
@@ -135,7 +135,7 @@ function AnalyzingContent() {
                 : "This usually takes a minute or two. You can leave and come back; it keeps going."}
             </p>
             <div className="frame-portrait w-24 shrink-0 p-1.5 md:w-40 md:p-2" aria-hidden="true">
-              <PixelGuide flip className="w-full" sizes="(min-width: 768px) 160px, 96px" />
+              <Mascot state="results" flip className="w-full" sizes="(min-width: 768px) 160px, 96px" />
             </div>
           </div>
         </section>
@@ -170,7 +170,7 @@ function AnalyzingContent() {
                 type="button"
                 aria-pressed={listeningGoal === index}
                 onClick={() => setListeningGoal(index)}
-                className={`min-h-11 cursor-pointer rounded-md border-2 px-5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet ${listeningGoal === index ? "border-violet bg-violet text-cream dark:text-night" : "border-line bg-card text-ink hover:border-teal"}`}
+                className={`min-h-11 cursor-pointer rounded-xl border-2 px-5 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet ${listeningGoal === index ? "border-violet bg-violet text-cream dark:text-night" : "border-line bg-card text-ink hover:border-teal"}`}
               >
                 {goal.label}
               </button>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { buttonClass } from "@/components/Button";
-import { PixelGuide } from "@/components/PixelGuide";
+import { Mascot } from "@/components/Mascot";
 import { finishTips, shouldShowTips, useTour, type TipArea } from "@/lib/tour";
 
 export type GuideMessage = { title: string; body: string };
@@ -89,7 +89,7 @@ function GuideSpeech({ message, titleId, revealing, shown, onActivateText, compa
   return (
     <div className="flex items-start gap-4">
       <span aria-hidden="true" className={`guide-portrait frame-portrait shrink-0 p-1.5 ${compact ? "w-16" : "w-24 sm:w-28"} ${revealing ? "guide-talking" : ""}`}>
-        <PixelGuide className="w-full" sizes="(min-width: 640px) 112px, 96px" />
+        <Mascot className="w-full" sizes="(min-width: 640px) 112px, 96px" />
       </span>
       <div className="min-w-0 flex-1">
         {/* The title takes focus when the guide opens, so screen readers start on the message.
@@ -166,13 +166,13 @@ export function SceneGuide({ messages, onStart, onSkip, focusOnOpen = false }: {
       <p className="frame-tab absolute top-0 left-5 z-10">Your guide</p>
       {/* The portrait breaks out above the panel on wider screens, as in the scene's design. */}
       <span aria-hidden="true" className={`guide-portrait frame-portrait absolute -top-24 right-4 z-10 hidden w-40 p-2 md:block lg:w-44 ${revealing ? "guide-talking" : ""}`}>
-        <PixelGuide className="w-full" sizes="176px" />
+        <Mascot className="w-full" sizes="176px" />
       </span>
-      <div data-surface="dark" className="frame-panel rounded-md p-5 pt-8 sm:p-6 sm:pt-8">
+      <div data-surface="dark" className="frame-panel rounded-xl p-5 pt-8 sm:p-6 sm:pt-8">
         {/* The message keeps clear of the portrait; the actions use the full width. */}
         <div className="md:pr-48 lg:pr-52">
           <div className="flex items-start gap-3">
-            <span aria-hidden="true" className="frame-portrait w-16 shrink-0 p-1 md:hidden"><PixelGuide className="w-full" sizes="64px" /></span>
+            <span aria-hidden="true" className="frame-portrait w-16 shrink-0 p-1 md:hidden"><Mascot className="w-full" sizes="64px" /></span>
             <h2 id={titleId} tabIndex={-1} className="font-pixel text-xl leading-tight font-bold text-cream outline-none sm:text-2xl">{message.title}</h2>
           </div>
           <div aria-hidden="true" className="mt-2 grid text-base leading-relaxed text-cream/90 sm:text-[17px]">
@@ -332,7 +332,7 @@ export function Coachmarks({ steps, onDone, focusOnStart = true, label = "Guide 
       data-surface="dark"
       onKeyDown={onKeyDown}
       style={anchor ? { top: anchor.top, left: anchor.left, right: "auto", bottom: "auto" } : undefined}
-      className={`coachmark frame-panel fixed inset-x-3 bottom-3 z-[90] rounded-md p-4 sm:inset-x-auto sm:bottom-5 sm:w-[26rem] sm:p-5 ${side === "left" ? "sm:left-5" : "sm:right-5"}`}
+      className={`coachmark frame-panel fixed inset-x-3 bottom-3 z-[90] rounded-xl p-4 sm:inset-x-auto sm:bottom-5 sm:w-[26rem] sm:p-5 ${side === "left" ? "sm:left-5" : "sm:right-5"}`}
     >
       <GuideSpeech compact message={step} titleId={titleId} revealing={revealing} shown={shown} onActivateText={finish} announceTitle={!(focusOnStart && index === 0)} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">

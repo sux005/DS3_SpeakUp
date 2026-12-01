@@ -96,7 +96,7 @@ export function RecordingActions({ recording, label, menuLabel, onChanged, onDel
       </> : <>
         <button ref={menuButton} type="button" aria-label={menuLabel ?? `Actions for ${label}`}
           aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuId} disabled={busy}
-          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-2xl text-muted hover:bg-pale hover:text-ink"
+          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-xl text-2xl text-muted hover:bg-pale hover:text-ink"
           onClick={() => setMenuOpen((value) => !value)}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -105,10 +105,10 @@ export function RecordingActions({ recording, label, menuLabel, onChanged, onDel
             }
           }}><span aria-hidden="true">⋯</span></button>
         {menuOpen && <span id={menuId} role="menu" aria-label={menuLabel ?? `Actions for ${label}`}
-          className="absolute top-full right-0 z-30 mt-1 w-48 rounded-md border border-line bg-card p-1 shadow-md">
+          className="absolute top-full right-0 z-30 mt-1 w-48 rounded-xl border border-line bg-card p-1 shadow-md">
           <button ref={menuItem} type="button" role="menuitem" disabled={!canDelete || busy}
             title={!canDelete ? "Wait for processing to finish" : undefined}
-            className="min-h-11 w-full cursor-pointer rounded-sm px-3 py-2 text-left text-sm text-rust hover:bg-pale disabled:opacity-50"
+            className="min-h-11 w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm text-rust hover:bg-pale disabled:opacity-50"
             onClick={() => open("delete")}>Move to Trash</button>
         </span>}
       </>}

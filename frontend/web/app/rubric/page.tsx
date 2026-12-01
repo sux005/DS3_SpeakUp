@@ -30,7 +30,7 @@ export default function RubricPage() {
               <tbody>
                 {metric.bands.map((band) => (
                   <tr key={band.score} className={band.score === 4 ? "bg-pale" : ""}>
-                    <td className="w-20 border-b border-line py-3 pr-4 pl-6 text-2xl font-bold text-teal tabular-nums last:border-b-0">
+                    <td className="w-20 border-b border-line py-3 pr-4 pl-6 font-display text-2xl font-bold text-teal last:border-b-0">
                       {band.score}
                     </td>
                     <td className="border-b border-line py-3 pr-6 text-base text-ink">
