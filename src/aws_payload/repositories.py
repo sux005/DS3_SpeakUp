@@ -396,6 +396,7 @@ class WorkflowAdmissionRepository:
 
     @property
     def limit(self) -> int:
+        """Maximum number of recordings one user may have processing at once."""
         return self._limit
 
     def claim(self, user_id: str, recording_id: str) -> None:
@@ -446,6 +447,7 @@ class WorkflowAdmissionRepository:
                 raise
 
     def snapshot(self, user_id: str) -> dict[str, int]:
+        """Return the user's active, limit and remaining workflow slot counts."""
         item = self._table.get_item(Key={"user_id": user_id}, ConsistentRead=True).get("Item", {})
         active = len(set(item.get("active_recording_ids", ())))
         return {"active": active, "limit": self._limit, "remaining": max(0, self._limit - active)}

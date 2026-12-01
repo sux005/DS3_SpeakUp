@@ -17,6 +17,7 @@ from src.transcription.local import transcribe_file
 
 
 def main() -> int:
+    """Run the script from the command line and return the exit code."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw_audio", type=Path)
     parser.add_argument("noise_cancelled_audio", type=Path)
