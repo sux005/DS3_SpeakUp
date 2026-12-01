@@ -34,6 +34,7 @@ def test_http_routes_have_expected_authorization():
         "DELETE /recordings/{recordingId}": "JWT",
         "POST /recordings/{recordingId}/restore": "JWT",
         "DELETE /recordings/{recordingId}/permanent": "JWT",
+        "GET /recordings/trash": "JWT",
     }
 
 
