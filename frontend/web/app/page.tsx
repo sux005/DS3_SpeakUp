@@ -196,6 +196,7 @@ export default function Home() {
   // The welcome appears in the scene for a first visit (or a replay), never over an
   // open recorder, a take in progress or the sign-in window.
   const showWelcome = tour?.welcome === "pending" && (firstVisit || replaying) && !creating && recorderStatus === "idle" && !signInOpen && !coaching;
+  const guideSpeaking = showWelcome || coaching;
   // The landing is the full scene for newcomers; returning visitors get a compact band.
   // A replay keeps the hero's size, so the guide arrives without the page jumping.
   const immersive = firstVisit;
@@ -211,8 +212,14 @@ export default function Home() {
         {/* The dinosaur on its rock ledge at the right of the valley, as in the original home page.
             Wider screens only, where it has room beside the copy. */}
         <Perch className="pointer-events-none absolute right-6 bottom-[44px] -z-10 hidden w-[340px] md:block lg:right-8 lg:w-[420px]">
-          {!showWelcome && <p className="speech-bubble speech-bubble-down absolute bottom-full left-1/2 mb-4 w-max max-w-[14rem] -translate-x-1/2">Ready when you are.</p>}
-          <Mascot flip className="w-full" sizes="(min-width: 1024px) 300px, 200px" />
+          {/* One guide at a time: while the welcome or the walkthrough speaks, the dinosaur
+              steps off its ledge (the guide panel has its own portrait), so two never overlap. */}
+          {!guideSpeaking && (
+            <div data-scene-mascot>
+              <p className="speech-bubble speech-bubble-down absolute bottom-full left-1/2 mb-4 w-max max-w-[14rem] -translate-x-1/2">Ready when you are.</p>
+              <Mascot flip className="w-full" sizes="(min-width: 1024px) 300px, 200px" />
+            </div>
+          )}
         </Perch>
         <div className={`${pageColumn} flex flex-col gap-10 ${immersive ? "min-h-[calc(100svh-4.5rem)] justify-between pt-12 pb-[280px] md:pt-20 md:pb-[250px] [@media(max-height:640px)]:pt-6 [@media(max-height:640px)]:pb-6 [@media(max-height:640px)]:gap-6" : "pt-6 pb-[280px] md:pt-12 md:pb-[250px]"}`}>
           <div className="flex max-w-4xl flex-col items-start gap-4">

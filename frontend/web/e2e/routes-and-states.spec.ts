@@ -168,6 +168,38 @@ test.describe("responsive route smoke", () => {
     }
   });
 
+  test("shows one guide at a time, so the welcome never overlaps the perched dinosaur", async ({ page }) => {
+    const sceneMascot = page.locator("[data-scene-mascot]");
+    const guide = page.getByRole("region", { name: "Welcome from your guide" });
+    for (const theme of ["light", "dark"]) {
+      await page.addInitScript((value) => window.localStorage.setItem("speakup-theme", value), theme);
+      // Desktop widths, where the perched dinosaur renders beside the copy (the screenshot was ~1940px).
+      for (const width of [1280, 1940]) {
+        await page.setViewportSize({ width, height: 1000 });
+        await cleanHome(page);
+        await expect(sceneMascot).toBeVisible();
+
+        await page.getByRole("button", { name: "Help" }).click();
+        await page.getByRole("button", { name: /Show me around/ }).click();
+        await expect(guide).toBeVisible();
+        await expect(sceneMascot).toHaveCount(0);
+        await expect(guide.getByRole("heading", { name: "Hey! Ready to practice together?" })).toBeFocused();
+
+        const startTour = guide.getByRole("button", { name: /Show me around/ });
+        // Next first finishes revealing the words, then advances.
+        for (let press = 0; press < 8 && !(await startTour.isVisible()); press += 1) {
+          await guide.getByRole("button", { name: /Next/ }).click();
+        }
+        await startTour.click();
+        // The walkthrough's coachmarks speak with their own portrait too.
+        await expect(guide).toHaveCount(0);
+        await expect(sceneMascot).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(sceneMascot).toBeVisible();
+      }
+    }
+  });
+
   test("respects reduced motion and keeps controls keyboard reachable", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await setState(page, baseState([recording(processingId, "PROCESSING", "2026-11-02T00:00:00.000Z")]));
