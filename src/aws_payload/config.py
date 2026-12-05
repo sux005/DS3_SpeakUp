@@ -85,6 +85,7 @@ class PayloadConfig:
     sdk_total_max_attempts: int = 3
     sdk_max_pool_connections: int = 10
     recording_hashes_table: str | None = None
+    usage_quotas_table: str | None = None
 
     def __post_init__(self) -> None:
         """Reject invalid resource identifiers and unbounded settings."""
@@ -108,6 +109,10 @@ class PayloadConfig:
             self.recording_hashes_table
         ):
             raise PayloadConfigurationError("recording_hashes_table is not a valid DynamoDB name")
+        if self.usage_quotas_table is not None and not _DYNAMODB_NAME.fullmatch(
+            self.usage_quotas_table
+        ):
+            raise PayloadConfigurationError("usage_quotas_table is not a valid DynamoDB name")
         bounds = (
             ("upload_url_ttl_seconds", self.upload_url_ttl_seconds, 60, 3600),
             ("recovery_days", self.recovery_days, 1, 365),
@@ -176,6 +181,7 @@ class PayloadConfig:
             projects_table=_required(values, "PROJECTS_TABLE"),
             recordings_table=_required(values, "RECORDINGS_TABLE"),
             recording_hashes_table=(values.get("RECORDING_HASHES_TABLE") or None),
+            usage_quotas_table=(values.get("USAGE_QUOTAS_TABLE") or None),
             workflow_admissions_table=(values.get("WORKFLOW_ADMISSIONS_TABLE") or None),
             max_active_workflows=_integer(values, "MAX_ACTIVE_WORKFLOWS", 3, 1, 100),
             enforce_workflow_admissions=_boolean(

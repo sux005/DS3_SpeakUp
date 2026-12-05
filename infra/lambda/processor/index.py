@@ -42,6 +42,17 @@ def _bedrock_feedback_enabled() -> bool:
     return os.getenv("ENABLE_BEDROCK_FEEDBACK", "false").strip().lower() == "true"
 
 
+def _paid_work_paused(store: SpeakUpPayloadStore) -> bool:
+    """Return True when the emergency switch pauses new paid work.
+
+    Admitted workflows still finish their measured analysis; only the
+    optional Bedrock call is skipped, so results stay available.
+    """
+
+    quotas = getattr(store, "quotas", None)
+    return bool(quotas is not None and quotas.paused())
+
+
 def _build_version(base: str) -> str:
     """Bind replay identifiers to the immutable deployed processor archive."""
 
@@ -783,7 +794,8 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             recording, event, PayloadType.FEEDBACK, "speakup-coach", FEEDBACK_VERSION, "feedback",
             historical_base=("1.0.0", "2.0.0"),
         )
-        if not _bedrock_feedback_enabled():
+        paused = _bedrock_feedback_enabled() and _paid_work_paused(store)
+        if not _bedrock_feedback_enabled() or paused:
             if recording.status is RecordingStatus.COMPLETE:
                 return {
                     **event,
@@ -803,7 +815,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             LOGGER.info(json.dumps({
                 "stage": "feedback",
                 "status": "SKIPPED",
-                "reason": "ENABLE_BEDROCK_FEEDBACK is false",
+                "reason": "PAID_WORK_PAUSED" if paused else "ENABLE_BEDROCK_FEEDBACK is false",
                 "recording_id": event["recording_id"],
             }, sort_keys=True))
             return {

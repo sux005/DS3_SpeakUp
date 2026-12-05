@@ -663,6 +663,24 @@ def test_feedback_disabled_completes_without_bedrock(monkeypatch):
     assert store.artifacts == []
 
 
+def test_emergency_switch_skips_bedrock_but_completes_with_metrics(monkeypatch):
+    module = load_processor(monkeypatch)
+    store = FakeStore(status=RecordingStatus.ANALYZED)
+    store.quotas = SimpleNamespace(paused=lambda: True)
+    module.payloads = lambda: store
+    module.BEDROCK = SimpleNamespace(
+        converse=lambda **kwargs: (_ for _ in ()).throw(
+            AssertionError("Bedrock must not be called while paused")
+        )
+    )
+
+    result = module.handler(event("feedback", summary_metrics={"word_count": 2}), None)
+
+    assert result["status"] == "COMPLETE"
+    assert result["feedback_status"] == "SKIPPED"
+    assert store.artifacts == []
+
+
 @pytest.mark.parametrize("analysis_version", ["3.0.0", "current"])
 def test_feedback_scope_accepts_only_persisted_normalized_artifacts(monkeypatch, analysis_version):
     module = load_processor(monkeypatch)

@@ -80,3 +80,10 @@ class AwsClientFactory:
 
         name = self.config.recording_hashes_table
         return self.dynamodb_resource.Table(name) if name else None
+
+    @cached_property
+    def usage_quotas_table(self) -> Any | None:
+        """Return the persistent usage-quota and admission-control table when configured."""
+
+        name = self.config.usage_quotas_table
+        return self.dynamodb_resource.Table(name) if name else None

@@ -106,8 +106,61 @@ Parameters:
     AllowedPattern: '^$|^arn:[^:]+:sns:[^:]+:[0-9]{12}:.+$'
   EnforceWorkflowAdmissions:
     Type: String
-    Default: 'false'
+    Default: 'true'
     AllowedValues: ['true', 'false']
+    Description: Enforce MaxActiveWorkflows per user. Keep true for any public deployment.
+  ExpensiveWorkAdmission:
+    Type: String
+    Default: open
+    AllowedValues: [open, paused]
+    Description: >-
+      Emergency switch. paused refuses new uploads, workflow admissions and live-transcription
+      sessions, and skips Bedrock in running workflows; existing recordings and results stay
+      readable. The faster runtime switch is the paused attribute on the usage-quotas table's
+      control item (see infra/README.md).
+  QuotaProcessingPerUserPerDay:
+    Type: Number
+    Default: 8
+    MinValue: 0
+    MaxValue: 10000
+    Description: Analyses (audio prep + Transcribe + Bedrock) one user may start per UTC day.
+  QuotaProcessingGlobalPerDay:
+    Type: Number
+    Default: 100
+    MinValue: 0
+    MaxValue: 1000000
+    Description: Analyses the whole service may start per UTC day, across all accounts.
+  QuotaUploadsPerUserPerDay:
+    Type: Number
+    Default: 20
+    MinValue: 0
+    MaxValue: 10000
+  QuotaUploadBytesPerUserPerDay:
+    Type: Number
+    Default: 524288000
+    MinValue: 0
+    MaxValue: 1099511627776
+  QuotaStreamsPerUserPerDay:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 10000
+    Description: >-
+      Live AWS Transcribe streaming sessions per user per UTC day. 0 disables issuance. A signed
+      session is not duration-limited by SpeakUp, so each one can bill up to the service maximum.
+  QuotaStreamsGlobalPerDay:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 1000000
+  AudioPrepReservedConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 0
+    MaxValue: 100
+    Description: >-
+      Maximum concurrent audio-preparation workers (3008 MB, up to 600 s each). 0 leaves the
+      function unreserved, for accounts whose Lambda concurrency quota is below 105.
   GoogleClientId:
     Type: String
     Default: ''
@@ -125,6 +178,7 @@ Conditions:
   HasAlarmTopic: !Not [!Equals [!Ref AlarmTopicArn, '']]
   HasAdditionalCorsOrigin: !Not [!Equals [!Ref AdditionalCorsAllowedOrigin, '']]
   HasGoogleSignIn: !Not [!Equals [!Ref GoogleClientId, '']]
+  HasAudioPrepConcurrency: !Not [!Equals [!Ref AudioPrepReservedConcurrency, 0]]
 
 Rules:
   GoogleSignInParameters:
@@ -225,6 +279,8 @@ Resources:
     Properties:
       TableName: !Sub '${AWS::StackName}-projects'
       BillingMode: PAY_PER_REQUEST
+      # Deleted presentations carry purge_after (recovery window + 1 day).
+      TimeToLiveSpecification: {AttributeName: purge_after, Enabled: true}
       AttributeDefinitions:
         - {AttributeName: user_id, AttributeType: S}
         - {AttributeName: project_id, AttributeType: S}
@@ -331,6 +387,27 @@ Resources:
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: !If [IsProduction, true, false]
       DeletionProtectionEnabled: !If [IsProduction, true, false]
+      SSESpecification: {SSEEnabled: true}
+      Tags:
+        - {Key: Project, Value: SpeakUp}
+        - {Key: Environment, Value: !Ref Environment}
+
+  UsageQuotasTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: persistent per-user and global daily quotas plus the runtime emergency switch for paid work
+        must: [Reserve counters only inside conditional transactions, Never expose global counters to clients]
+    Properties:
+      TableName: !Sub '${AWS::StackName}-usage-quotas'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: quota_key, AttributeType: S}
+      KeySchema:
+        - {AttributeName: quota_key, KeyType: HASH}
+      TimeToLiveSpecification: {AttributeName: expires_at, Enabled: true}
       SSESpecification: {SSEEnabled: true}
       Tags:
         - {Key: Project, Value: SpeakUp}
@@ -547,6 +624,10 @@ Resources:
                 Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
                 Resource: !GetAtt WorkflowAdmissionsTable.Arn
+              - Sid: ReserveUsageQuotas
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt UsageQuotasTable.Arn
               - Sid: RecordingObjects
                 Effect: Allow
                 Action: [s3:GetObject, s3:GetObjectVersion, s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion]
@@ -599,6 +680,14 @@ Resources:
                 Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
                 Resource: [!GetAtt RecordingsTable.Arn, !GetAtt RecordingHashesTable.Arn, !GetAtt WorkflowAdmissionsTable.Arn]
+              - Sid: AdmitWorkflow
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
+                Resource: !GetAtt UsageQuotasTable.Arn
+              - Sid: CheckPresentationNotDeleted
+                Effect: Allow
+                Action: dynamodb:ConditionCheckItem
+                Resource: !GetAtt ProjectsTable.Arn
               - Sid: ValidateOriginalObject
                 Effect: Allow
                 Action: [s3:GetObject, s3:GetObjectVersion]
@@ -655,6 +744,10 @@ Resources:
                 Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:UpdateItem]
                 Resource: !GetAtt WorkflowAdmissionsTable.Arn
+              - Sid: ReadEmergencySwitch
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt UsageQuotasTable.Arn
               - Sid: TranscriptionJobs
                 Effect: Allow
                 Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob]
@@ -794,6 +887,14 @@ Resources:
           WORKFLOW_ADMISSIONS_TABLE: !Ref WorkflowAdmissionsTable
           MAX_ACTIVE_WORKFLOWS: !Ref MaxActiveWorkflows
           ENFORCE_WORKFLOW_ADMISSIONS: !Ref EnforceWorkflowAdmissions
+          USAGE_QUOTAS_TABLE: !Ref UsageQuotasTable
+          EXPENSIVE_WORK_ADMISSION: !Ref ExpensiveWorkAdmission
+          QUOTA_PROCESSING_PER_USER_PER_DAY: !Ref QuotaProcessingPerUserPerDay
+          QUOTA_PROCESSING_GLOBAL_PER_DAY: !Ref QuotaProcessingGlobalPerDay
+          QUOTA_UPLOADS_PER_USER_PER_DAY: !Ref QuotaUploadsPerUserPerDay
+          QUOTA_UPLOAD_BYTES_PER_USER_PER_DAY: !Ref QuotaUploadBytesPerUserPerDay
+          QUOTA_STREAMS_PER_USER_PER_DAY: !Ref QuotaStreamsPerUserPerDay
+          QUOTA_STREAMS_GLOBAL_PER_DAY: !Ref QuotaStreamsGlobalPerDay
           DATA_BUCKET: !Ref DataBucket
           STATE_MACHINE_ARN: !Ref ProcessingStateMachine
           URL_EXPIRY_SECONDS: '900'
@@ -833,6 +934,14 @@ Resources:
           WORKFLOW_ADMISSIONS_TABLE: !Ref WorkflowAdmissionsTable
           MAX_ACTIVE_WORKFLOWS: !Ref MaxActiveWorkflows
           ENFORCE_WORKFLOW_ADMISSIONS: !Ref EnforceWorkflowAdmissions
+          USAGE_QUOTAS_TABLE: !Ref UsageQuotasTable
+          EXPENSIVE_WORK_ADMISSION: !Ref ExpensiveWorkAdmission
+          QUOTA_PROCESSING_PER_USER_PER_DAY: !Ref QuotaProcessingPerUserPerDay
+          QUOTA_PROCESSING_GLOBAL_PER_DAY: !Ref QuotaProcessingGlobalPerDay
+          QUOTA_UPLOADS_PER_USER_PER_DAY: !Ref QuotaUploadsPerUserPerDay
+          QUOTA_UPLOAD_BYTES_PER_USER_PER_DAY: !Ref QuotaUploadBytesPerUserPerDay
+          QUOTA_STREAMS_PER_USER_PER_DAY: !Ref QuotaStreamsPerUserPerDay
+          QUOTA_STREAMS_GLOBAL_PER_DAY: !Ref QuotaStreamsGlobalPerDay
           DATA_BUCKET: !Ref DataBucket
           STATE_MACHINE_ARN: !Ref ProcessingStateMachine
           URL_EXPIRY_SECONDS: '900'
@@ -883,6 +992,8 @@ Resources:
           WORKFLOW_ADMISSIONS_TABLE: !Ref WorkflowAdmissionsTable
           MAX_ACTIVE_WORKFLOWS: !Ref MaxActiveWorkflows
           ENFORCE_WORKFLOW_ADMISSIONS: !Ref EnforceWorkflowAdmissions
+          USAGE_QUOTAS_TABLE: !Ref UsageQuotasTable
+          EXPENSIVE_WORK_ADMISSION: !Ref ExpensiveWorkAdmission
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_INFERENCE_MODE: !Ref BedrockInferenceMode
           BEDROCK_MAX_INPUT_CHARS: !Ref BedrockMaxInputChars
@@ -915,6 +1026,7 @@ Resources:
       Role: !GetAtt AudioPrepFunctionRole.Arn
       MemorySize: 3008
       Timeout: 600
+      ReservedConcurrentExecutions: !If [HasAudioPrepConcurrency, !Ref AudioPrepReservedConcurrency, !Ref AWS::NoValue]
       EphemeralStorage: {Size: 2048}
       TracingConfig: {Mode: Active}
       Environment:
@@ -1039,7 +1151,7 @@ Resources:
       DefinitionString: !Sub |
         {
           "Comment":"SpeakUp audio processing workflow","StartAt":"PreprocessAudio","States":{
-            "PreprocessAudio":{"Type":"Task","Resource":"arn:${AWS::Partition}:states:::lambda:invoke","TimeoutSeconds":630,"Parameters":{"FunctionName":"${AudioPrepFunction.Arn}","Payload":{"user_id.$":"$.user_id","recording_id.$":"$.recording_id","project_id.$":"$.project_id","audio_s3_key.$":"$.audio_s3_key"}},"OutputPath":"$.Payload","Retry":[{"ErrorEquals":["Lambda.ServiceException","Lambda.SdkClientException"],"IntervalSeconds":2,"MaxAttempts":3,"BackoffRate":2,"JitterStrategy":"FULL"}],"Catch":[{"ErrorEquals":["States.ALL"],"ResultPath":"$.error","Next":"MarkFailed"}],"Next":"StartTranscription"},
+            "PreprocessAudio":{"Type":"Task","Resource":"arn:${AWS::Partition}:states:::lambda:invoke","TimeoutSeconds":630,"Parameters":{"FunctionName":"${AudioPrepFunction.Arn}","Payload":{"user_id.$":"$.user_id","recording_id.$":"$.recording_id","project_id.$":"$.project_id","audio_s3_key.$":"$.audio_s3_key"}},"OutputPath":"$.Payload","Retry":[{"ErrorEquals":["Lambda.TooManyRequestsException"],"IntervalSeconds":30,"MaxAttempts":8,"BackoffRate":1.5,"MaxDelaySeconds":300,"JitterStrategy":"FULL"},{"ErrorEquals":["Lambda.ServiceException","Lambda.SdkClientException"],"IntervalSeconds":2,"MaxAttempts":3,"BackoffRate":2,"JitterStrategy":"FULL"}],"Catch":[{"ErrorEquals":["States.ALL"],"ResultPath":"$.error","Next":"MarkFailed"}],"Next":"StartTranscription"},
             "StartTranscription":{"Type":"Task","Resource":"arn:${AWS::Partition}:states:::lambda:invoke","Parameters":{"FunctionName":"${ProcessorFunction.Arn}","Payload":{"action":"start","user_id.$":"$.user_id","recording_id.$":"$.recording_id","project_id.$":"$.project_id","audio_s3_key.$":"$.transcription_audio_s3_key"}},"OutputPath":"$.Payload","Retry":[{"ErrorEquals":["Lambda.ServiceException","Lambda.SdkClientException"],"IntervalSeconds":2,"MaxAttempts":3,"BackoffRate":2,"JitterStrategy":"FULL"}],"Catch":[{"ErrorEquals":["States.ALL"],"ResultPath":"$.error","Next":"MarkFailed"}],"Next":"WaitForTranscribe"},
             "WaitForTranscribe":{"Type":"Wait","Seconds":15,"Next":"CheckTranscription"},
             "CheckTranscription":{"Type":"Task","Resource":"arn:${AWS::Partition}:states:::lambda:invoke","Parameters":{"FunctionName":"${ProcessorFunction.Arn}","Payload":{"action":"status","user_id.$":"$.user_id","recording_id.$":"$.recording_id","project_id.$":"$.project_id","audio_s3_key.$":"$.audio_s3_key","transcription_job_name.$":"$.transcription_job_name","transcript_s3_key.$":"$.transcript_s3_key","poll_attempts.$":"$.poll_attempts"}},"OutputPath":"$.Payload","Retry":[{"ErrorEquals":["Lambda.ServiceException","Lambda.SdkClientException"],"IntervalSeconds":2,"MaxAttempts":3,"BackoffRate":2,"JitterStrategy":"FULL"}],"Catch":[{"ErrorEquals":["States.ALL"],"ResultPath":"$.error","Next":"MarkFailed"}],"Next":"TranscriptionStatus"},
@@ -1120,6 +1232,15 @@ Resources:
   ListDeletedRecordingsRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /recordings/trash', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
+  ListDeletedProjectsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /projects/trash', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
+  DeleteProjectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'DELETE /projects/{projectId}', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
+  RestoreProjectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: 'POST /projects/{projectId}/restore', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}
   ListProjectRecordingsRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties: {ApiId: !Ref HttpApi, RouteKey: 'GET /projects/{projectId}/recordings', AuthorizationType: JWT, AuthorizerId: !Ref JwtAuthorizer, Target: !Sub 'integrations/${ApiIntegration}'}

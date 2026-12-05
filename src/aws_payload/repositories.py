@@ -385,6 +385,95 @@ class ProjectRepository:
         )
 
 
+    def soft_delete(
+        self,
+        user_id: str,
+        project_id: str,
+        *,
+        deleted_at: str,
+        recovery_until: str,
+        purge_after_epoch: int,
+    ) -> dict[str, Any]:
+        """Hide a project and start its recovery window; idempotent if already hidden.
+
+        ``purge_after`` is the table's TTL attribute, so the metadata (title and
+        description) disappears after the window without a scheduled job.
+        """
+
+        current = self.get(user_id, project_id, include_deleted=True)
+        if current.get("deleted_at"):
+            return current
+        try:
+            response = self._table.update_item(
+                Key={"user_id": user_id, "project_id": project_id},
+                UpdateExpression=(
+                    "SET deleted_at = :deleted, recovery_until = :until, "
+                    "purge_after = :purge, updated_at = :deleted ADD revision :one"
+                ),
+                ConditionExpression=Attr("user_id").exists() & Attr("deleted_at").not_exists(),
+                ExpressionAttributeValues={
+                    ":deleted": deleted_at,
+                    ":until": recovery_until,
+                    ":purge": purge_after_epoch,
+                    ":one": 1,
+                },
+                ReturnValues="ALL_NEW",
+            )
+        except Exception as exc:
+            if _conditional_failure(exc):
+                return self.get(user_id, project_id, include_deleted=True)
+            raise
+        return _normalise_project(response.get("Attributes") or {**current, "deleted_at": deleted_at})
+
+    def restore(self, user_id: str, project_id: str, *, now: str) -> dict[str, Any]:
+        """Make a hidden project visible again while its window is open; idempotent."""
+
+        current = self.get(user_id, project_id, include_deleted=True)
+        if not current.get("deleted_at"):
+            return current
+        if str(current.get("recovery_until") or "") < now:
+            raise RecoveryExpiredError("project recovery window has expired")
+        try:
+            response = self._table.update_item(
+                Key={"user_id": user_id, "project_id": project_id},
+                UpdateExpression=(
+                    "SET updated_at = :now ADD revision :one "
+                    "REMOVE deleted_at, recovery_until, purge_after"
+                ),
+                ConditionExpression=Attr("deleted_at").eq(current["deleted_at"]),
+                ExpressionAttributeValues={":now": now, ":one": 1},
+                ReturnValues="ALL_NEW",
+            )
+        except Exception as exc:
+            if _conditional_failure(exc):
+                return self.get(user_id, project_id, include_deleted=True)
+            raise
+        return _normalise_project(response.get("Attributes") or {})
+
+    def list_deleted(
+        self, user_id: str, *, limit: int = DEFAULT_PAGE_SIZE, cursor: str | None = None
+    ) -> RepositoryPage[dict[str, Any]]:
+        """List one owner's hidden projects (a filtered page may be empty but still have a cursor)."""
+
+        scope = f"project-trash:{user_id}"
+        params: dict[str, Any] = {
+            "KeyConditionExpression": Key("user_id").eq(user_id),
+            "FilterExpression": Attr("deleted_at").exists(),
+            "Limit": _page_size(limit),
+            "ConsistentRead": True,
+        }
+        start = _decode_cursor(cursor, scope)
+        if start and (start.get("user_id") != user_id or set(start) != {"user_id", "project_id"}):
+            raise InvalidCursorError("pagination cursor belongs to another owner")
+        if start:
+            params["ExclusiveStartKey"] = start
+        result = self._table.query(**params)
+        return RepositoryPage(
+            tuple(_normalise_project(item) for item in result.get("Items", [])),
+            _encode_cursor(scope, result["LastEvaluatedKey"]) if result.get("LastEvaluatedKey") else None,
+        )
+
+
 class WorkflowAdmissionRepository:
     """Atomically enforce an owner-scoped active workflow limit."""
 
@@ -469,6 +558,7 @@ class RecordingRepository:
         admission_table: TableLike | None = None,
         max_active_workflows: int = 3,
         enforce_admission_limit: bool = True,
+        quotas: Any | None = None,
     ) -> None:
         if recovery_days < 1:
             raise ValueError("recovery_days must be positive")
@@ -482,6 +572,9 @@ class RecordingRepository:
         self._admission_table = admission_table
         self._max_active_workflows = max(1, max_active_workflows)
         self._enforce_admission_limit = enforce_admission_limit
+        # Optional UsageQuotas: its reservations join the same transactions as
+        # upload reservations and workflow admission (see quotas.py).
+        self._quotas = quotas
 
     def create(
         self,
@@ -530,6 +623,11 @@ class RecordingRepository:
                 stale_minutes=self._stale_workflow_minutes,
             )
         )
+        quota_items: list[dict[str, Any]] = []
+        if self._quotas is not None:
+            quota_items = self._quotas.upload_items(
+                item["user_id"], int(item.get("content_length") or 0)
+            )
         try:
             self._client.transact_write_items(
                 TransactItems=[
@@ -557,6 +655,7 @@ class RecordingRepository:
                             ),
                         }
                     },
+                    *quota_items,
                 ],
             )
         except Exception as exc:
@@ -564,6 +663,16 @@ class RecordingRepository:
                 raise
             existing = self._get_optional(item["user_id"], item["recording_id"])
             if existing is None:
+                reasons = list(
+                    getattr(exc, "response", {}).get("CancellationReasons", [])
+                )
+                project_failed = bool(reasons) and isinstance(reasons[0], Mapping) and (
+                    reasons[0].get("Code") == "ConditionalCheckFailed"
+                )
+                if quota_items and not project_failed:
+                    failure = self._quotas.describe_failure(quota_items, reasons[2:])
+                    if failure is not None:
+                        raise failure from exc
                 raise RecordNotFoundError("project not found") from exc
             if (
                 existing.get("idempotency_key") == idempotency_key
@@ -616,6 +725,30 @@ class RecordingRepository:
             tuple(_normalise_recording(item) for item in result.get("Items", [])),
             _encode_cursor(scope, result["LastEvaluatedKey"]) if result.get("LastEvaluatedKey") else None,
         )
+
+    def deleted_with_project(
+        self, user_id: str, project_id: str, deletion_stamp: str, *, max_pages: int = 50
+    ) -> list[dict[str, Any]]:
+        """Return the owner's DELETED recordings trashed by one project deletion."""
+
+        params: dict[str, Any] = {
+            "KeyConditionExpression": Key("user_id").eq(user_id),
+            "FilterExpression": (
+                Attr("status").eq("DELETED")
+                & Attr("project_id").eq(project_id)
+                & Attr("deleted_with_project").eq(deletion_stamp)
+            ),
+            "ConsistentRead": True,
+        }
+        found: list[dict[str, Any]] = []
+        for _ in range(max_pages):
+            result = self._recordings.query(**params)
+            found.extend(_normalise_recording(item) for item in result.get("Items", []))
+            last = result.get("LastEvaluatedKey")
+            if not last:
+                return found
+            params["ExclusiveStartKey"] = last
+        raise RepositoryError("too many recordings to restore in one request")
 
     def list_for_project(
         self,
@@ -750,10 +883,9 @@ class RecordingRepository:
         remove_maintenance = () if maintenance else (
             "maintenance_partition", "maintenance_due_at_recording_id"
         )
-        if self._admission_table is not None and (
-            (from_status not in ACTIVE_WORKFLOW_STATUSES and to_status in ACTIVE_WORKFLOW_STATUSES)
-            or (from_status in ACTIVE_WORKFLOW_STATUSES and to_status not in ACTIVE_WORKFLOW_STATUSES)
-        ):
+        entering = from_status not in ACTIVE_WORKFLOW_STATUSES and to_status in ACTIVE_WORKFLOW_STATUSES
+        leaving = from_status in ACTIVE_WORKFLOW_STATUSES and to_status not in ACTIVE_WORKFLOW_STATUSES
+        if entering or (leaving and self._admission_table is not None):
             return self._transactional_transition(
                 current,
                 expected_revision=expected_revision,
@@ -811,8 +943,13 @@ class RecordingRepository:
         *,
         expected_revision: int,
         now: datetime | None = None,
+        deleted_with_project: str | None = None,
     ) -> dict[str, Any]:
-        """Hide a recording and start its recoverable deletion window."""
+        """Hide a recording and start its recoverable deletion window.
+
+        ``deleted_with_project`` records the project deletion stamp so that
+        restoring the project restores exactly the recordings it trashed.
+        """
 
         current = self.get(user_id, recording_id, include_deleted=True)
         if current.get("status") == "DELETED":
@@ -843,6 +980,7 @@ class RecordingRepository:
                 ),
                 "updated_at": format_timestamp(clock),
                 **maintenance,
+                **({"deleted_with_project": deleted_with_project} if deleted_with_project else {}),
             },
             remove_fields=("owner_project_id", "created_at_recording_id"),
         )
@@ -883,7 +1021,9 @@ class RecordingRepository:
                 "updated_at": restored_updated,
                 **maintenance,
             },
-            remove_fields=("deleted_at", "recovery_until", "status_before_delete"),
+            remove_fields=(
+                "deleted_at", "recovery_until", "status_before_delete", "deleted_with_project",
+            ),
         )
 
     def stage_permanent_delete(
@@ -1123,6 +1263,11 @@ class RecordingRepository:
             expression += " REMOVE " + ", ".join(
                 f"#remove{index}" for index in range(len(remove_fields))
             )
+        quota_items: list[dict[str, Any]] = (
+            self._quotas.processing_items(str(current["user_id"]))
+            if claim and self._quotas is not None
+            else []
+        )
         admission_values: dict[str, Any] = {
             ":ids": {current["recording_id"]},
         }
@@ -1149,9 +1294,7 @@ class RecordingRepository:
             if expected_revision == 0
             else "revision = :expected_revision"
         )
-        try:
-            self._client.transact_write_items(
-                TransactItems=[
+        transact_items: list[dict[str, Any]] = [
                     {
                         "Update": {
                             "TableName": self._recordings.name,
@@ -1165,24 +1308,46 @@ class RecordingRepository:
                             "ExpressionAttributeValues": values,
                         }
                     },
-                    {
-                        "Update": {
-                            "TableName": self._admission_table.name,
-                            "Key": {"user_id": current["user_id"]},
-                            "UpdateExpression": admission_expression,
-                            **({"ConditionExpression": admission_condition} if admission_condition else {}),
-                            "ExpressionAttributeValues": admission_values,
-                        }
-                    },
-                ]
+        ]
+        if self._admission_table is not None:
+            transact_items.append(
+                {
+                    "Update": {
+                        "TableName": self._admission_table.name,
+                        "Key": {"user_id": current["user_id"]},
+                        "UpdateExpression": admission_expression,
+                        **({"ConditionExpression": admission_condition} if admission_condition else {}),
+                        "ExpressionAttributeValues": admission_values,
+                    }
+                }
             )
+        project_index: int | None = None
+        if claim:
+            # Admission is refused once the presentation is deleted, so no
+            # workflow can start inside (and later write into) a hidden project.
+            project_index = len(transact_items)
+            transact_items.append(
+                {
+                    "ConditionCheck": {
+                        "TableName": self._projects.name,
+                        "Key": {"user_id": current["user_id"], "project_id": current["project_id"]},
+                        "ConditionExpression": "attribute_not_exists(deleted_at)",
+                    }
+                }
+            )
+        quota_offset = len(transact_items)
+        transact_items.extend(quota_items)
+        try:
+            self._client.transact_write_items(TransactItems=transact_items)
         except Exception as exc:
             response = getattr(exc, "response", {})
             if response.get("Error", {}).get("Code") != "TransactionCanceledException":
                 raise
             reasons = response.get("CancellationReasons", [])
             recording_reason = reasons[0] if len(reasons) > 0 else {}
-            admission_reason = reasons[1] if len(reasons) > 1 else {}
+            admission_reason = (
+                reasons[1] if self._admission_table is not None and len(reasons) > 1 else {}
+            )
             if (
                 isinstance(recording_reason, Mapping)
                 and recording_reason.get("Code") == "ConditionalCheckFailed"
@@ -1194,6 +1359,14 @@ class RecordingRepository:
                 and admission_reason.get("Code") == "ConditionalCheckFailed"
             ):
                 raise ActiveWorkflowLimitError("active workflow limit reached") from exc
+            if project_index is not None and len(reasons) > project_index:
+                project_reason = reasons[project_index]
+                if isinstance(project_reason, Mapping) and project_reason.get("Code") == "ConditionalCheckFailed":
+                    raise InvalidTransitionError("presentation was deleted") from exc
+            if quota_items:
+                failure = self._quotas.describe_failure(quota_items, list(reasons[quota_offset:]))
+                if failure is not None:
+                    raise failure from exc
             raise
         merged = dict(current)
         merged.update(set_values)

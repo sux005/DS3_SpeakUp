@@ -12,7 +12,12 @@ import uuid
 
 from src.aws_payload.config import PayloadConfig
 from src.aws_payload.checksum import sha256_base64_to_hex
-from src.aws_payload.errors import OwnershipViolationError, PayloadValidationError
+from src.aws_payload.errors import (
+    OwnershipViolationError,
+    PayloadValidationError,
+    WriteConflictError,
+)
+from src.aws_payload.policy import ACTIVE_WORKFLOW_STATUSES
 from src.aws_payload.factory import AwsClientFactory
 from src.aws_payload.keys import artifact_key, require_owned_key, validate_identifier
 from src.aws_payload.models import (
@@ -30,6 +35,7 @@ from src.aws_payload.repositories import (
     WorkflowAdmissionRepository,
 )
 from src.aws_payload.s3_store import S3PayloadStore
+from src.aws_payload.quotas import QuotaLimits, UsageQuotas, admission_mode_from_environment
 from src.aws_payload.serialization import make_envelope
 
 
@@ -55,6 +61,17 @@ class SpeakUpPayloadStore:
     ) -> None:
         self.config = config
         self.factory = factory or AwsClientFactory(config)
+        quota_table = getattr(self.factory, "usage_quotas_table", None)
+        self.quotas: UsageQuotas | None = (
+            UsageQuotas(
+                quota_table,
+                QuotaLimits.from_environment(),
+                admission_mode=admission_mode_from_environment(),
+                client=self.factory.dynamodb_resource.meta.client,
+            )
+            if quota_table is not None
+            else None
+        )
         self.projects = projects or ProjectRepository(self.factory.projects_table)
         self.recordings = recordings or RecordingRepository(
             self.factory.recordings_table,
@@ -66,6 +83,7 @@ class SpeakUpPayloadStore:
             admission_table=self.factory.workflow_admissions_table,
             max_active_workflows=config.max_active_workflows,
             enforce_admission_limit=config.enforce_workflow_admissions,
+            quotas=self.quotas,
         )
         self.objects = objects or S3PayloadStore(config, self.factory.s3_client)
 
@@ -491,13 +509,138 @@ class SpeakUpPayloadStore:
     def recover(
         self, user_id: str, recording_id: str, *, expected_revision: int
     ) -> Recording:
-        """Restore a soft-deleted recording within the configured window."""
+        """Restore a soft-deleted recording within the configured window.
 
-        return Recording.from_item(
+        If its presentation was deleted, the presentation is restored too, so a
+        restored recording is never left inside a hidden project.
+        """
+
+        restored = Recording.from_item(
             self.recordings.recover(
                 user_id, recording_id, expected_revision=expected_revision
             )
         )
+        project = self.projects.get(user_id, restored.project_id, include_deleted=True)
+        if project.get("deleted_at"):
+            self.projects.restore(user_id, restored.project_id, now=utc_timestamp())
+        return restored
+
+    def delete_project(self, user_id: str, project_id: str) -> dict[str, Any]:
+        """Move a presentation and its visible recordings to Trash (recoverable).
+
+        * Refused while any recording is processing, so a running workflow can
+          never write results into a deleted presentation.
+        * Recordings already in Trash keep their own recovery window and are
+          not restored with the presentation.
+        * Nothing is purged here; the existing retention job purges recordings
+          and the projects-table TTL removes the metadata after the window.
+
+        Returns the deleted project item and the number of recordings trashed.
+        """
+
+        validate_identifier(user_id, "user_id")
+        validate_identifier(project_id, "project_id")
+        current = self.projects.get(user_id, project_id, include_deleted=True)
+        if current.get("deleted_at"):
+            # Idempotent retry: finish trashing anything a failed attempt left visible.
+            trashed = sum(
+                self._trash_with_project(user_id, item, str(current["deleted_at"]))
+                for item in self._all_visible_recordings(user_id, project_id)
+                if item.get("status") not in ACTIVE_WORKFLOW_STATUSES
+            )
+            return {"project": current, "trashed_recordings": trashed}
+        self._refuse_if_processing(self._all_visible_recordings(user_id, project_id))
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        recovery_until = now + timedelta(days=self.config.recovery_days)
+        # Mark first: from here on no upload can be reserved and no workflow
+        # admitted in this presentation (both transactions check deleted_at).
+        deleted = self.projects.soft_delete(
+            user_id,
+            project_id,
+            deleted_at=stamp,
+            recovery_until=recovery_until.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            purge_after_epoch=int((recovery_until + timedelta(days=1)).timestamp()),
+        )
+        stamp = str(deleted["deleted_at"])
+        visible = self._all_visible_recordings(user_id, project_id)
+        if any(item.get("status") in ACTIVE_WORKFLOW_STATUSES for item in visible):
+            # A workflow was admitted between the check and the marker: undo.
+            self.projects.restore(user_id, project_id, now=utc_timestamp())
+            self._refuse_if_processing(visible)
+        trashed = 0
+        for item in visible:
+            trashed += self._trash_with_project(user_id, item, stamp)
+        return {"project": deleted, "trashed_recordings": trashed}
+
+    def restore_project(self, user_id: str, project_id: str) -> dict[str, Any]:
+        """Restore a deleted presentation and the recordings deleted with it."""
+
+        validate_identifier(user_id, "user_id")
+        validate_identifier(project_id, "project_id")
+        current = self.projects.get(user_id, project_id, include_deleted=True)
+        stamp = current.get("deleted_at")
+        if not stamp:
+            return {"project": current, "restored_recordings": 0}
+        restored_project = self.projects.restore(user_id, project_id, now=utc_timestamp())
+        restored = 0
+        for item in self.recordings.deleted_with_project(user_id, project_id, str(stamp)):
+            try:
+                self.recordings.recover(
+                    user_id, str(item["recording_id"]), expected_revision=int(item.get("revision", 0))
+                )
+                restored += 1
+            except WriteConflictError:
+                continue  # Restored concurrently, or changed; it stays in Trash otherwise.
+        return {"project": restored_project, "restored_recordings": restored}
+
+    def list_deleted_projects(
+        self, user_id: str, *, limit: int = 50, cursor: str | None = None
+    ) -> RepositoryPage[dict[str, Any]]:
+        """List one owner's deleted presentations that can still be restored."""
+
+        validate_identifier(user_id, "user_id")
+        return self.projects.list_deleted(user_id, limit=limit, cursor=cursor)
+
+    def _all_visible_recordings(self, user_id: str, project_id: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        cursor: str | None = None
+        for _ in range(100):
+            page = self.recordings.list_for_project(user_id, project_id, limit=100, cursor=cursor)
+            items.extend(page.items)
+            cursor = page.next_cursor
+            if not cursor:
+                return items
+        raise PayloadValidationError("presentation has too many recordings to delete at once")
+
+    @staticmethod
+    def _refuse_if_processing(items: list[dict[str, Any]]) -> None:
+        if any(item.get("status") in ACTIVE_WORKFLOW_STATUSES for item in items):
+            from src.aws_payload.repositories import InvalidTransitionError
+
+            raise InvalidTransitionError(
+                "wait until every attempt has finished processing before deleting this presentation"
+            )
+
+    def _trash_with_project(self, user_id: str, item: Mapping[str, Any], stamp: str) -> int:
+        try:
+            self.recordings.soft_delete(
+                user_id,
+                str(item["recording_id"]),
+                expected_revision=int(item.get("revision", 0)),
+                deleted_with_project=stamp,
+            )
+        except WriteConflictError:
+            current = self.recordings.get(user_id, str(item["recording_id"]), include_deleted=True)
+            if current.get("status") in ACTIVE_WORKFLOW_STATUSES:
+                self._refuse_if_processing([current])
+            self.recordings.soft_delete(
+                user_id,
+                str(item["recording_id"]),
+                expected_revision=int(current.get("revision", 0)),
+                deleted_with_project=stamp,
+            )
+        return 1
 
     def permanently_delete(
         self,

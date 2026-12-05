@@ -26,12 +26,14 @@ from src.aws_payload import PayloadType, Recording, RecordingStatus, SpeakUpPayl
 from src.aws_payload.checksum import sha256_base64_to_hex
 from src.aws_payload.errors import (
     ActiveWorkflowLimitError,
+    ExpensiveWorkPausedError,
     IdempotencyConflictError,
     OwnershipViolationError,
     PayloadAlreadyExistsError,
     PayloadIntegrityError,
     PayloadNotFoundError,
     PayloadValidationError,
+    QuotaExceededError,
     WriteConflictError,
 )
 from src.aws_payload.repositories import InvalidCursorError, InvalidTransitionError
@@ -318,6 +320,24 @@ def _deleted_recording_body(item: Mapping[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _project_body(item: Mapping[str, Any]) -> dict[str, Any]:
+    """Expose the public project fields only."""
+
+    return {
+        field: item[field]
+        for field in ("user_id", "project_id", "project_title", "description", "created_at", "updated_at", "revision")
+        if field in item
+    }
+
+
+def _deleted_project_body(item: Mapping[str, Any]) -> dict[str, Any]:
+    body = _project_body(item)
+    for field in ("deleted_at", "recovery_until"):
+        if item.get(field):
+            body[field] = str(item[field])
+    return body
+
+
 def _public_feedback(data: Mapping[str, Any]) -> dict[str, Any]:
     """Keep the structured coaching contract while redacting private metadata."""
 
@@ -380,6 +400,12 @@ def _processing_reply(recording: Recording) -> dict[str, Any]:
         200 if recording.status in {RecordingStatus.COMPLETE, RecordingStatus.FAILED} else 202,
         _recording_body(recording),
     )
+
+
+def _quotas(store: Any) -> Any | None:
+    """Return the store's UsageQuotas, or None when the quota table is not configured."""
+
+    return getattr(store, "quotas", None)
 
 
 def _workflow_limits(store: SpeakUpPayloadStore, user_id: str) -> dict[str, int]:
@@ -591,6 +617,18 @@ def upload_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             "duration_ms": round((time.perf_counter() - started) * 1000, 3),
         }, sort_keys=True))
         return {"recording_id": recording_id, "status_code": status_code}
+    except (PayloadNotFoundError, QuotaExceededError, ExpensiveWorkPausedError) as error:
+        # Deleted recordings, exhausted quotas and the emergency switch are not
+        # transient: retrying would only fill the dead-letter queue. The
+        # recording stays UPLOADED and the owner can retry from the app later.
+        LOGGER.info(json.dumps({
+            "stage": "upload_trigger",
+            "status": "NOT_ADMITTED",
+            "event_id": event_id,
+            "reason": type(error).__name__,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+        }, sort_keys=True))
+        return {"status_code": 429 if isinstance(error, QuotaExceededError) else 404 if isinstance(error, PayloadNotFoundError) else 503}
     except Exception as error:
         LOGGER.exception(json.dumps({
             "stage": "upload_trigger",
@@ -612,9 +650,16 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
     body = body_of(event)
     if body is None:
         raise PayloadValidationError("Request body must be a JSON object")
-    if route == "POST /transcription-streams":
-        return reply(201, _streaming_session(), headers={"cache-control": "no-store"})
     store = payloads()
+    if route == "POST /transcription-streams":
+        quotas = _quotas(store)
+        # A signed WebSocket URL lets the browser stream to Transcribe for up
+        # to its service maximum; the only server-side bound is how many
+        # sessions are issued, so issuance fails closed without the quota table.
+        if quotas is None:
+            raise ExpensiveWorkPausedError("live transcription is unavailable")
+        quotas.reserve_stream(user_id)
+        return reply(201, _streaming_session(), headers={"cache-control": "no-store"})
 
     if route == "GET /examples":
         recordings = []
@@ -696,6 +741,7 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
                 "max_audio_duration_seconds": int(os.getenv("AUDIO_MAX_DURATION_SECONDS", "600")),
                 "abandoned_retention_days": int(store.config.abandoned_retention_days),
                 "deleted_recovery_days": int(store.config.recovery_days),
+                **(_quotas(store).snapshot(user_id) if _quotas(store) is not None else {}),
             },
         )
 
@@ -708,6 +754,29 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
         return reply(200, {
             "items": [_deleted_recording_body(item) for item in page.items],
             "next_cursor": page.next_cursor,
+        })
+
+    if route == "GET /projects/trash":
+        query = event.get("queryStringParameters") or {}
+        page = store.list_deleted_projects(
+            user_id, limit=_integer(query.get("limit"), 50, 1, 100), cursor=query.get("cursor"),
+        )
+        return reply(200, {
+            "items": [_deleted_project_body(item) for item in page.items],
+            "next_cursor": page.next_cursor,
+        })
+    project_path_id = str((event.get("pathParameters") or {}).get("projectId") or "")
+    if route == "DELETE /projects/{projectId}":
+        result = store.delete_project(user_id, project_path_id)
+        return reply(200, {
+            "project": _deleted_project_body(result["project"]),
+            "trashed_recordings": int(result["trashed_recordings"]),
+        })
+    if route == "POST /projects/{projectId}/restore":
+        result = store.restore_project(user_id, project_path_id)
+        return reply(200, {
+            "project": _project_body(result["project"]),
+            "restored_recordings": int(result["restored_recordings"]),
         })
 
     if route == "POST /projects":
@@ -737,6 +806,11 @@ def _dispatch(event: dict[str, Any]) -> dict[str, Any]:
         checksum = body.get("sha256")
         checksum_hex(checksum)
         store.get_project(user_id, project_id)
+        quotas = _quotas(store)
+        if quotas is not None:
+            # Advisory: refuse audio that could not be analysed today. The
+            # atomic reservations happen in the upload and admission transactions.
+            quotas.ensure_processing_capacity(user_id)
         request_id = str(
             event.get("requestContext", {}).get("requestId") or uuid.uuid4()
         )
@@ -893,14 +967,41 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _dispatch(event)
     except (PayloadNotFoundError, OwnershipViolationError):
         return reply(404, {"message": "Resource not found"})
+    except PayloadIntegrityError:
+        LOGGER.warning("Stored payload failed an integrity check")
+        return reply(409, {"message": "Stored data could not be verified"})
     except (
         PayloadAlreadyExistsError,
         IdempotencyConflictError,
         WriteConflictError,
         InvalidTransitionError,
-        PayloadIntegrityError,
     ) as error:
         return reply(409, {"message": str(error)})
+    except QuotaExceededError as error:
+        return reply(
+            429,
+            {
+                "code": "DAILY_LIMIT_REACHED",
+                "scope": error.scope,
+                "message": (
+                    "You have reached today's limit. Your recordings and results are still available."
+                    if error.scope == "user"
+                    else "SpeakUp has reached today's analysis capacity. Please try again tomorrow."
+                ),
+                "retryable": True,
+            },
+            headers={"retry-after": "3600"},
+        )
+    except ExpensiveWorkPausedError:
+        return reply(
+            503,
+            {
+                "code": "ANALYSIS_PAUSED",
+                "message": "New analysis is temporarily paused. Your recordings and results are still available.",
+                "retryable": True,
+            },
+            headers={"retry-after": "900"},
+        )
     except ActiveWorkflowLimitError:
         return reply(
             429,

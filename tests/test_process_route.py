@@ -269,7 +269,8 @@ def test_lost_start_response_flags_incomplete_succeeded_execution(harness):
     next(iter(step.executions.values()))["status"] = "SUCCEEDED"
     status, body = request(api, event)
     assert status == 409
-    assert "incomplete recording metadata" in body["message"]
+    # Integrity details stay in the logs; the client gets a generic message.
+    assert body["message"] == "Stored data could not be verified"
 
 
 def test_terminal_state_does_not_retry_pending_start(harness):

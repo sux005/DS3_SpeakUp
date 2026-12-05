@@ -57,3 +57,20 @@ class BackendUnavailableError(PayloadError):
 
 class ActiveWorkflowLimitError(PayloadError):
     """Raised when an owner has reached the active workflow admission limit."""
+
+
+class QuotaExceededError(PayloadError):
+    """Raised when a persistent per-user or global usage quota is exhausted.
+
+    ``scope`` is ``"user"`` or ``"global"``; ``resource`` names the counter
+    (for example ``"processing"``). Neither carries user data.
+    """
+
+    def __init__(self, message: str, *, scope: str, resource: str) -> None:
+        super().__init__(message)
+        self.scope = scope
+        self.resource = resource
+
+
+class ExpensiveWorkPausedError(PayloadError):
+    """Raised when the operator has paused admission of new paid work."""

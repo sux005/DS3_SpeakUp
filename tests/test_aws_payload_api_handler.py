@@ -36,6 +36,20 @@ def authenticated_event(route, *, body="{}", path=None, query=None):
     }
 
 
+class _StreamQuotas:
+    def __init__(self):
+        self.reserved = []
+
+    def reserve_stream(self, user_id):
+        self.reserved.append(user_id)
+
+
+def streaming_store(module, monkeypatch):
+    quotas = _StreamQuotas()
+    monkeypatch.setattr(module, "payloads", lambda: SimpleNamespace(quotas=quotas))
+    return quotas
+
+
 def test_health_does_not_require_aws_configuration():
     module = load_handler_module()
     response = module.handler({"routeKey": "GET /health"}, None)
@@ -49,13 +63,9 @@ def test_protected_route_requires_authenticated_subject():
     assert response["statusCode"] == 401
 
 
-def test_transcription_stream_route_is_authenticated_and_skips_payload_storage(monkeypatch):
+def test_transcription_stream_route_reserves_a_quota_before_signing(monkeypatch):
     module = load_handler_module()
-    monkeypatch.setattr(
-        module,
-        "payloads",
-        lambda: (_ for _ in ()).throw(AssertionError("stream setup must not load storage")),
-    )
+    quotas = streaming_store(module, monkeypatch)
     monkeypatch.setattr(
         module,
         "_streaming_session",
@@ -74,6 +84,20 @@ def test_transcription_stream_route_is_authenticated_and_skips_payload_storage(m
     assert response["statusCode"] == 201
     assert response["headers"]["cache-control"] == "no-store"
     assert json.loads(response["body"])["sample_rate_hz"] == 16000
+    assert quotas.reserved == ["user-1"]
+
+
+def test_transcription_stream_fails_closed_without_quota_storage(monkeypatch):
+    module = load_handler_module()
+    monkeypatch.setattr(module, "payloads", lambda: SimpleNamespace(quotas=None))
+    monkeypatch.setattr(
+        module,
+        "_streaming_session",
+        lambda: (_ for _ in ()).throw(AssertionError("must not sign without a quota")),
+    )
+    response = module.handler(authenticated_event("POST /transcription-streams"), None)
+    assert response["statusCode"] == 503
+    assert json.loads(response["body"])["code"] == "ANALYSIS_PAUSED"
 
 
 def test_transcription_stream_route_rejects_a_request_without_a_signed_in_user(monkeypatch):
@@ -92,6 +116,7 @@ def test_transcription_stream_route_rejects_a_request_without_a_signed_in_user(m
 def test_transcription_stream_url_never_reaches_the_logs(monkeypatch, caplog):
     module = load_handler_module()
     signed = "wss://transcribe.example/stream?X-Amz-Signature=do-not-log"
+    streaming_store(module, monkeypatch)
     monkeypatch.setattr(module, "_streaming_session", lambda: {"websocket_url": signed, "session_id": "s"})
     with caplog.at_level("DEBUG"):
         response = module.handler(authenticated_event("POST /transcription-streams"), None)
@@ -130,6 +155,7 @@ def test_transcribe_websocket_url_is_short_lived_and_uses_temporary_credentials(
 
 def test_transcription_stream_credential_failure_is_a_safe_503(monkeypatch):
     module = load_handler_module()
+    streaming_store(module, monkeypatch)
     monkeypatch.setattr(
         module,
         "_streaming_session",
