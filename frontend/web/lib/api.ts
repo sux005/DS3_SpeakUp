@@ -304,3 +304,18 @@ export const manageRecording = (token: string, recording: Recording, action: Rec
   request<Recording | { deleted_versions: number }>(token,
     `/recordings/${encodeURIComponent(recording.recording_id)}${action === "restore" ? "/restore" : action === "purge" ? "/permanent" : ""}`,
     { method: action === "restore" ? "POST" : "DELETE", body: JSON.stringify({ expected_revision: recording.revision, confirmation }) });
+
+export const deleteProject = (token: string, projectId: string) =>
+  request<{ project: Project; trashed_recordings: number }>(token, `/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+    body: JSON.stringify({}),
+  });
+
+export const restoreProject = (token: string, projectId: string) =>
+  request<{ project: Project; restored_recordings: number }>(token, `/projects/${encodeURIComponent(projectId)}/restore`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+
+export const getDeletedProjects = (token: string, cursor?: string) =>
+  request<{ items: Project[]; next_cursor?: string }>(token, `/projects/trash${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);

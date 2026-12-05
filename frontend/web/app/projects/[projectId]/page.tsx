@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { RecordingActions } from "@/components/RecordingActions";
+import { PresentationActions } from "@/components/PresentationActions";
 import { ButtonLink, buttonClass } from "@/components/Button";
 import { ProjectSkeleton } from "@/components/LoadingSkeleton";
 import { MascotState } from "@/components/MascotState";
@@ -133,6 +134,11 @@ function ProjectContent() {
       <p className="text-sm text-muted">
         Units: WPM / fillers per 100 words / pauses per speaking-minute.{hasMeasurements && " Shading marks the target range for a score of 4."}
       </p>
+      {!example && (
+        <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-t-2 border-line pt-4">
+          <PresentationActions project={project} takes={takes} />
+        </div>
+      )}
     </PageShell>
   );
 }

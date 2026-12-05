@@ -7,6 +7,9 @@ export type Project = {
   project_title: string;
   description: string;
   created_at: string;
+  /** Set while a deleted presentation can still be restored from Trash. */
+  deleted_at?: string;
+  recovery_until?: string;
 };
 
 export type RecordingStatus =
@@ -61,6 +64,8 @@ export type Recording = {
   deleted_at?: string;
   recovery_until?: string;
   status_before_delete?: RecordingStatus;
+  /** The presentation deletion that moved this take to Trash, if any. */
+  deleted_with_project?: string;
   project_id: string;
   recording_id: string;
   created_at: string;

@@ -228,3 +228,29 @@ describe("preserved AWS API contract helpers", () => {
     await expect(a.waitForRecording("jwt", "r1")).resolves.toEqual({ status: "FAILED" });
   });
 });
+
+
+describe("presentation deletion API", () => {
+  it("deletes, restores and lists deleted presentations with encoded IDs and the access token", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(response({ project: { project_id: "a/b" }, trashed_recordings: 2 }))
+      .mockResolvedValueOnce(response({ project: { project_id: "a/b" }, restored_recordings: 2 }))
+      .mockResolvedValueOnce(response({ items: [], next_cursor: "n" }))
+      .mockResolvedValueOnce(response({ items: [] }))
+      .mockResolvedValueOnce(response({ code: "DAILY_LIMIT_REACHED", message: "You have reached today's limit." }, 429));
+    vi.stubGlobal("fetch", fetcher);
+    const a = await api();
+    await expect(a.deleteProject("jwt", "a/b")).resolves.toMatchObject({ trashed_recordings: 2 });
+    expect(fetcher.mock.calls[0][0]).toBe("https://example.test/projects/a%2Fb");
+    expect(fetcher.mock.calls[0][1]).toMatchObject({ method: "DELETE", headers: { Authorization: "Bearer jwt" } });
+    await a.restoreProject("jwt", "a/b");
+    expect(fetcher.mock.calls[1][0]).toBe("https://example.test/projects/a%2Fb/restore");
+    expect(fetcher.mock.calls[1][1]).toMatchObject({ method: "POST" });
+    await a.getDeletedProjects("jwt");
+    await a.getDeletedProjects("jwt", "c/d");
+    expect(fetcher.mock.calls[2][0]).toBe("https://example.test/projects/trash");
+    expect(fetcher.mock.calls[3][0]).toBe("https://example.test/projects/trash?cursor=c%2Fd");
+    // Quota refusals surface their stable code and friendly message.
+    await expect(a.deleteProject("jwt", "x")).rejects.toMatchObject({ status: 429, code: "DAILY_LIMIT_REACHED" });
+  });
+});

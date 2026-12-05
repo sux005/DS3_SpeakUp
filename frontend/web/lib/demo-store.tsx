@@ -19,6 +19,9 @@ type DemoState = {
 type DemoContextValue = DemoState & {
   listTrash: (cursor?: string) => Promise<{ items: Recording[]; next_cursor?: string }>;
   manageRecording: (recording: Recording, action: RecordingAction, confirmation?: string) => Promise<void>;
+  deleteProject: (projectId: string) => Promise<number>;
+  restoreProject: (projectId: string) => Promise<void>;
+  listDeletedProjects: () => Promise<Project[]>;
   ready: boolean;
   limits: typeof limitsJson;
   audioUrls: Record<string, string>;
@@ -252,11 +255,15 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     if (action === "purge" && (confirmation !== current.recording_id || !isRemoved(current.status))) throw new Error("Type the recording ID to confirm permanent deletion.");
     const next: Recording = action === "delete"
       ? { ...current, status: "DELETED", status_before_delete: current.status, deleted_at: new Date().toISOString(), recovery_until: new Date(Date.now() + limitsJson.deleted_recovery_days * 86400000).toISOString(), revision: (current.revision ?? 0) + 1 }
-      : { ...current, status: current.status_before_delete ?? "COMPLETE", deleted_at: undefined, recovery_until: undefined, revision: (current.revision ?? 0) + 1 };
+      : { ...current, status: current.status_before_delete ?? "COMPLETE", deleted_at: undefined, recovery_until: undefined, deleted_with_project: undefined, revision: (current.revision ?? 0) + 1 };
     setState((previous) => {
       const reviews = { ...previous.reviews };
       if (action === "purge") delete reviews[current.recording_id];
-      return { ...previous, reviews, recordings: action === "purge" ? previous.recordings.filter((r) => r.recording_id !== current.recording_id) : previous.recordings.map((r) => r.recording_id === next.recording_id ? next : r) };
+      // Restoring a take from a deleted presentation brings the presentation back too.
+      const projects = action === "restore"
+        ? previous.projects.map((p) => p.project_id === current.project_id ? { ...p, deleted_at: undefined, recovery_until: undefined } : p)
+        : previous.projects;
+      return { ...previous, projects, reviews, recordings: action === "purge" ? previous.recordings.filter((r) => r.recording_id !== current.recording_id) : previous.recordings.map((r) => r.recording_id === next.recording_id ? next : r) };
     });
     if (action === "restore") {
       const url = deletedAudio.current[current.recording_id] ?? (current.recording_id === seedRecordingId ? seedAudioUrl : undefined);
@@ -271,6 +278,56 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     if (action !== "restore") setAudioUrls((items) => { const next = { ...items }; delete next[current.recording_id]; return next; });
   }
 
+  async function deleteProject(projectId: string) {
+    const project = state.projects.find((p) => p.project_id === projectId && !p.deleted_at);
+    if (!project) throw new Error("Presentation not found.");
+    if (projectId === "example-project") throw new Error("Example speeches are read-only.");
+    const visible = state.recordings.filter((r) => r.project_id === projectId && !isRemoved(r.status));
+    if (visible.some((r) => !["COMPLETE", "FAILED", "AWAITING_UPLOAD", "UPLOADED"].includes(r.status))) {
+      throw new Error("Wait until every attempt has finished processing before deleting this presentation.");
+    }
+    const stamp = new Date().toISOString();
+    const recoveryUntil = new Date(Date.now() + limitsJson.deleted_recovery_days * 86400000).toISOString();
+    const ids = new Set(visible.map((r) => r.recording_id));
+    for (const id of ids) if (audioUrls[id]) deletedAudio.current[id] = audioUrls[id];
+    setState((previous) => ({
+      ...previous,
+      projects: previous.projects.map((p) => p.project_id === projectId ? { ...p, deleted_at: stamp, recovery_until: recoveryUntil } : p),
+      recordings: previous.recordings.map((r) => ids.has(r.recording_id)
+        ? { ...r, status: "DELETED", status_before_delete: r.status, deleted_at: stamp, recovery_until: recoveryUntil, deleted_with_project: stamp, revision: (r.revision ?? 0) + 1 }
+        : r),
+    }));
+    setAudioUrls((items) => { const next = { ...items }; for (const id of ids) delete next[id]; return next; });
+    return ids.size;
+  }
+
+  async function restoreProject(projectId: string) {
+    const project = state.projects.find((p) => p.project_id === projectId && p.deleted_at);
+    if (!project) return;
+    if (!project.recovery_until || Date.parse(project.recovery_until) < Date.now()) throw new Error("This presentation can no longer be restored.");
+    const stamp = project.deleted_at;
+    const restored = state.recordings.filter((r) => r.status === "DELETED" && r.project_id === projectId && r.deleted_with_project === stamp);
+    setState((previous) => ({
+      ...previous,
+      projects: previous.projects.map((p) => p.project_id === projectId ? { ...p, deleted_at: undefined, recovery_until: undefined } : p),
+      recordings: previous.recordings.map((r) => restored.some((item) => item.recording_id === r.recording_id)
+        ? { ...r, status: r.status_before_delete ?? "COMPLETE", deleted_at: undefined, recovery_until: undefined, deleted_with_project: undefined, revision: (r.revision ?? 0) + 1 }
+        : r),
+    }));
+    setAudioUrls((items) => {
+      const next = { ...items };
+      for (const r of restored) {
+        const url = deletedAudio.current[r.recording_id] ?? (r.recording_id === seedRecordingId ? seedAudioUrl : undefined);
+        if (url) next[r.recording_id] = url;
+      }
+      return next;
+    });
+  }
+
+  async function listDeletedProjects() {
+    return state.projects.filter((p) => p.deleted_at);
+  }
+
   async function listTrash(cursor?: string) {
     const offset = cursor ? Number(cursor) : 0;
     const items = state.recordings.filter((r) => isRemoved(r.status));
@@ -278,7 +335,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <DemoContext.Provider value={{ ...state, recordings: state.recordings.filter((r) => !isRemoved(r.status)), listTrash, manageRecording, ready, limits: limitsJson, audioUrls, createProject, createRecording }}>
+    <DemoContext.Provider value={{ ...state, projects: state.projects.filter((p) => !p.deleted_at), recordings: state.recordings.filter((r) => !isRemoved(r.status)), listTrash, manageRecording, deleteProject, restoreProject, listDeletedProjects, ready, limits: limitsJson, audioUrls, createProject, createRecording }}>
       {children}
     </DemoContext.Provider>
   );

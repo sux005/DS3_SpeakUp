@@ -5,6 +5,9 @@ import limitsFallback from "@/data/account-limits.json";
 import {
   ApiError,
   getTrash, manageRecording, type RecordingAction,
+  deleteProject as deleteApiProject,
+  getDeletedProjects,
+  restoreProject as restoreApiProject,
   createProject as createApiProject,
   EXAMPLE_PROJECT_ID,
   getExampleDownloadUrl,
@@ -30,6 +33,11 @@ type Store = {
   live: boolean;
   listTrash: (cursor?: string) => Promise<{ items: Recording[]; next_cursor?: string }>;
   manageRecording: (recording: Recording, action: RecordingAction, confirmation?: string) => Promise<void>;
+  /** Move a presentation and its attempts to Trash. Resolves to the number of attempts moved. */
+  deleteProject: (projectId: string) => Promise<number>;
+  /** Restore a deleted presentation and the attempts deleted with it. */
+  restoreProject: (projectId: string) => Promise<void>;
+  listDeletedProjects: () => Promise<Project[]>;
   ready: boolean;
   error: string | null;
   projects: Project[];
@@ -200,6 +208,31 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     setAudioUrls((items) => { const next = { ...items }; delete next[id]; return next; });
   }, [run, owner]);
 
+  const deleteProject = useCallback(async (projectId: string) => {
+    if (projectId === EXAMPLE_PROJECT_ID) throw new Error("Example speeches are read-only.");
+    const requestedOwner = owner;
+    const result = await run((jwt) => deleteApiProject(jwt, projectId));
+    if (currentOwner.current !== requestedOwner) return result.trashed_recordings;
+    setProjects((items) => items.filter((item) => item.project_id !== projectId));
+    setRecordings((items) => {
+      for (const item of items) if (item.project_id === projectId) removed.current.add(item.recording_id);
+      return items.filter((item) => item.project_id !== projectId);
+    });
+    return result.trashed_recordings;
+  }, [run, owner]);
+
+  const restoreProject = useCallback(async (projectId: string) => {
+    await run((jwt) => restoreApiProject(jwt, projectId));
+    // The restored attempts come back from the server's lists.
+    removed.current.clear();
+    reload();
+  }, [run, reload]);
+
+  const listDeletedProjects = useCallback(
+    () => run((jwt) => listAll((cursor) => getDeletedProjects(jwt, cursor))),
+    [run, listAll],
+  );
+
   const createProject = useCallback(async (title: string, description: string) => {
     try {
       const project = await run((jwt) => createApiProject(jwt, title, description));
@@ -263,7 +296,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     }
   }, [run]);
 
-  return <LiveContext.Provider value={{ listTrash, manageRecording: changeRecording, live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio, loadError, reload }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ listTrash, manageRecording: changeRecording, deleteProject, restoreProject, listDeletedProjects, live, ready, error, projects, recordings, reviews, audioUrls, limits, createProject, createRecording, refreshRecording, loadReview, loadAudio, loadError, reload }}>{children}</LiveContext.Provider>;
 }
 
 export function useAppStore(): Store {

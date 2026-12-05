@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
   getRecording: vi.fn(),
   loadRecordingReview: vi.fn(),
   getDownloadUrl: vi.fn(),
+  deleteProject: vi.fn(),
+  restoreProject: vi.fn(),
+  getDeletedProjects: vi.fn(),
 }));
 
 vi.mock("@/lib/demo-store", () => ({ useDemoStore: () => ({ projects: [], recordings: [], reviews: {}, audioUrls: {}, ready: true, limits: {} }) }));
@@ -35,6 +38,9 @@ vi.mock("@/lib/api", () => ({
   getRecording: mocks.getRecording,
   loadRecordingReview: mocks.loadRecordingReview,
   getDownloadUrl: mocks.getDownloadUrl,
+  deleteProject: mocks.deleteProject,
+  restoreProject: mocks.restoreProject,
+  getDeletedProjects: mocks.getDeletedProjects,
 }));
 
 beforeEach(() => {
@@ -243,4 +249,44 @@ it("removes confirmed deletions from lists and playback caches, preserving the p
   await waitFor(() => expect(screen.getByTestId("count").textContent).toBe("0"));
   expect(screen.getByTestId("audio").textContent).toBe("none");
   expect(Number(screen.getByTestId("projects").textContent)).toBeGreaterThan(0);
+});
+
+
+it("deletes a presentation with its attempts, lists it as deleted, and restores it from the server", async () => {
+  const recording = { project_id: "p1", recording_id: "r1", created_at: "2025-01-02T00:00:00Z", status: "COMPLETE" as const };
+  mocks.getProjectRecordings.mockResolvedValue({ items: [recording] });
+  mocks.deleteProject.mockResolvedValue({ project: { project_id: "p1" }, trashed_recordings: 1 });
+  mocks.restoreProject.mockResolvedValue({ project: { project_id: "p1" }, restored_recordings: 1 });
+  mocks.getDeletedProjects.mockResolvedValueOnce({ items: [{ project_id: "p1", project_title: "Live project" }], next_cursor: "next" })
+    .mockResolvedValueOnce({ items: [{ project_id: "p9", project_title: "Older" }] });
+  const { LiveProvider, useAppStore } = await import("@/lib/live-store");
+  let moved = -1;
+  let deleted: string[] = [];
+  function Probe() {
+    const store = useAppStore();
+    return <>
+      <output data-testid="projects">{store.projects.map((p) => p.project_id).join(",")}</output>
+      <output data-testid="recordings">{store.recordings.filter((r) => r.project_id === "p1").length}</output>
+      <button onClick={() => void store.deleteProject("p1").then((n) => { moved = n; })}>Delete presentation</button>
+      <button onClick={() => void store.listDeletedProjects().then((items) => { deleted = items.map((p) => p.project_id); })}>List</button>
+      <button onClick={() => void store.restoreProject("p1")}>Restore</button>
+      <button onClick={() => void store.deleteProject("example-project").catch((error: Error) => { deleted = [error.message]; })}>Delete example</button>
+    </>;
+  }
+  render(<LiveProvider><Probe /></LiveProvider>);
+  await waitFor(() => expect(screen.getByTestId("recordings").textContent).toBe("1"));
+  fireEvent.click(screen.getByText("Delete presentation"));
+  await waitFor(() => expect(moved).toBe(1));
+  expect(screen.getByTestId("projects").textContent).not.toContain("p1");
+  expect(screen.getByTestId("recordings").textContent).toBe("0");
+  fireEvent.click(screen.getByText("List"));
+  await waitFor(() => expect(deleted).toEqual(["p1", "p9"]));
+  expect(mocks.getDeletedProjects).toHaveBeenLastCalledWith("", "next");
+  const loadsBefore = mocks.getProjects.mock.calls.length;
+  fireEvent.click(screen.getByText("Restore"));
+  await waitFor(() => expect(mocks.restoreProject).toHaveBeenCalledWith("", "p1"));
+  // Restoring reloads the account from the server so the restored attempts reappear.
+  await waitFor(() => expect(mocks.getProjects.mock.calls.length).toBeGreaterThan(loadsBefore));
+  fireEvent.click(screen.getByText("Delete example"));
+  await waitFor(() => expect(deleted).toEqual(["Example speeches are read-only."]));
 });
