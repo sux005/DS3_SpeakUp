@@ -9,13 +9,13 @@ import limits from "@/data/account-limits.json";
 
 export const sitePolicy = {
   /** Who operates SpeakUp, as it should appear to users (a team or person). */
-  operatorName: "",
+  operatorName: "DS3 SpeakUp Team",
   /** A monitored address for privacy, deletion and abuse requests. */
-  contactEmail: "",
+  contactEmail: "info@ds3.club",
   /** Minimum age to create an account (an owner decision; see the launch notes). */
-  minimumAge: null as number | null,
+  minimumAge: 18 as number | null,
   /** ISO date the current text took effect, once published. */
-  effectiveDate: "",
+  effectiveDate: "2026-12-02",
 };
 
 // Retention facts, kept in step with the backend: the recovery and abandoned
