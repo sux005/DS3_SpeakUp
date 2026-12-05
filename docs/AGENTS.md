@@ -350,3 +350,29 @@ the same menu and returns to the presentation with a status message after
 successful deletion. Failure keeps the review and confirmation error visible.
 Preserve the inline dinosaur introduction. Results link to New attempt in the
 same presentation for comparison.
+
+### Public-launch safety controls
+
+- **Spending quotas** live in `src/aws_payload/quotas.py` and the
+  `UsageQuotasTable`. Upload creation and workflow admission reserve
+  per-user and global daily counters in the same DynamoDB transaction as the
+  write, so a retry or duplicate event never double-counts. Limits come from the
+  `Quota*` stack parameters. Streaming defaults to 0 (disabled) and fails closed
+  when no quota table is configured. Keep `EnforceWorkflowAdmissions=true`.
+- **Emergency switch**: the `ExpensiveWorkAdmission` parameter (`open` or
+  `paused`), or at runtime the `control` item `{"quota_key":"control","paused":true}`
+  in the quota table. While paused, the API returns 503 `ANALYSIS_PAUSED` and the
+  processor skips Bedrock. Alerts, CORS and API Gateway throttling are not
+  spending caps; the quotas and the switch are what reject work.
+- **Presentation deletion** is a soft delete: `DELETE /projects/{id}` marks the
+  project and moves its visible attempts to Trash, stamped with
+  `deleted_with_project`. It is refused while any attempt is processing.
+  `POST /projects/{id}/restore` restores exactly those attempts. Never purge a
+  presentation just because it has zero visible attempts.
+- **Policies**: `/privacy` and `/terms` read their owner details from
+  `frontend/web/lib/site-policy.ts`. They show a draft notice until the operator
+  name, contact, minimum age and effective date are filled in. Do not invent
+  them. Change the pages in the same PR as any change to data handling.
+- **Security headers** (CSP and others) are built in
+  `frontend/web/lib/security-headers.ts` from `NEXT_PUBLIC_*` values only. Add
+  any new origin the browser calls to `connect-src`, or the request will be blocked.
