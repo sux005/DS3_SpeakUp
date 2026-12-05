@@ -171,6 +171,14 @@ export function SignInDialog({ inline = false }: { inline?: boolean }) {
           )}
           {notice && <p className="text-[15px] text-mint" role="status">{notice}</p>}
           {error && <p className="text-[15px] font-semibold text-amber" role="alert">{error}</p>}
+          {mode === "signup" && (
+            <p className="text-sm text-cream/85">
+              By creating an account you agree to the{" "}
+              <a href="/terms" target="_blank" rel="noopener" className="font-semibold text-mint underline underline-offset-2">Terms</a> and confirm you have read the{" "}
+              <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-mint underline underline-offset-2">Privacy notice</a>.
+              Recordings you submit are processed on AWS.
+            </p>
+          )}
           <button type="submit" disabled={busy} className={`${buttonClass("primary")} mt-1 disabled:opacity-60`}>
             {busy ? "Please wait…" : submitLabel}
           </button>

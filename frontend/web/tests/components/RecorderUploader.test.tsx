@@ -117,6 +117,23 @@ describe("RecorderUploader", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Analyze demo recording" })));
   });
 
+  it("discloses where audio goes before recording, in demo and live mode", () => {
+    const { rerender } = render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    let disclosure = screen.getByTestId("processing-disclosure").textContent ?? "";
+    expect(disclosure).toContain("browser’s speech recognition");
+    expect(disclosure).toContain("Demo audio stays in this browser");
+    expect(disclosure).toContain("permission");
+    expect(screen.getByRole("link", { name: "Privacy notice" }).getAttribute("href")).toBe("/privacy");
+
+    rerender(<RecorderUploader live maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
+    disclosure = screen.getByTestId("processing-disclosure").textContent ?? "";
+    expect(disclosure).toContain("AWS");
+    expect(disclosure).toContain("AI-generated coaching");
+    // The live preview can send audio to a speech service, so the status no longer says nothing uploads.
+    expect(screen.queryByText(/Nothing uploads until you submit/)).toBeNull();
+    expect(screen.getByText("READY TO RECORD · Nothing is saved until you submit")).toBeTruthy();
+  });
+
   it("clears a selected file, preview, and filename when discarded", async () => {
     render(<RecorderUploader maxAudioBytes={1024} maxAudioDurationSeconds={90} onSubmit={vi.fn()} />);
     choose(new File(["audio"], "discard.webm", { type: "audio/webm" }));

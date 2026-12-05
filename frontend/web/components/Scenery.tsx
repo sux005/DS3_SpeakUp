@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { pageColumn } from "@/components/PageHeading";
 
 // Original scenery for the prehistoric valley, drawn as inline SVG.
@@ -266,7 +267,13 @@ export function SiteFooter() {
       <div className="border-t-2 border-line">
         <div className={`${pageColumn} relative flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-5 pr-28`}>
           <FernCluster shape="low" className="pointer-events-none absolute -top-[46px] right-4 w-20 sm:right-6 lg:right-8" />
-          <p className="text-sm text-muted">SpeakUp · DS3 at UC San Diego</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <p>SpeakUp · DS3 at UC San Diego</p>
+            <nav aria-label="Policies" className="flex gap-x-4">
+              <Link href="/privacy" className="nav-link underline underline-offset-2">Privacy</Link>
+              <Link href="/terms" className="nav-link underline underline-offset-2">Terms</Link>
+            </nav>
+          </div>
           <p className="font-mono text-xs text-muted">{live ? "LIVE SYNC" : "LOCAL DEMO"}</p>
         </div>
       </div>

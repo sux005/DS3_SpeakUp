@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { buttonClass } from "@/components/Button";
@@ -940,7 +941,7 @@ export function RecorderUploader({
     : preparing ? (slowMicrophone ? "WAITING FOR MICROPHONE PERMISSION · Check your browser’s prompt, or Cancel" : "OPENING MICROPHONE")
     : recordedAudio ? `RECORDED · ${formatDuration(elapsed)}`
     : selected ? `SELECTED · ${filename}${fileSeconds !== null ? ` · ${formatDuration(fileSeconds)}` : ""}`
-    : live ? "READY TO RECORD · Nothing uploads until you submit" : "DEMO ONLY · Nothing is sent to AWS";
+    : live ? "READY TO RECORD · Nothing is saved until you submit" : "DEMO ONLY · Nothing is sent to AWS";
 
   const livePanels = (withNotice: boolean) => (
         <section className="flex min-w-0 flex-col gap-3" aria-label="Live transcript">
@@ -990,6 +991,16 @@ export function RecorderUploader({
         <p>For scores, aim to speak for 90–110 seconds. Shorter recordings still get a transcript and measurements.</p>
         <p>Scores require at least 60 seconds of measured speaking time, excluding detected pauses. The recording timer includes pauses.</p>
         {!live && <p>In this sample-data demo, new audio gets simulated analysis.</p>}
+        <p data-testid="processing-disclosure">
+          {awsStreamingEnabled
+            ? "While you record, the live transcript streams your audio to Amazon Transcribe. "
+            : "While you record, the live transcript uses your browser’s speech recognition, which may send audio to your browser’s provider (for example, Google in Chrome). "}
+          {live
+            ? "Score Audio uploads your recording to SpeakUp’s cloud storage on AWS for transcription, measurements and AI-generated coaching. "
+            : "Demo audio stays in this browser. "}
+          Only use recordings you have permission to share.{" "}
+          <Link href="/privacy" className="underline decoration-1 underline-offset-2">Privacy notice</Link>
+        </p>
       </div>}
       {!readyLayout && <div className={`grid gap-x-8 gap-y-5 ${allowUpload ? "sm:grid-cols-2" : ""}`}>
         <div className="flex flex-wrap items-start gap-2">
